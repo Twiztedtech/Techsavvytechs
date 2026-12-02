@@ -96,6 +96,8 @@ export default function ClientPortal() {
     null,
   );
   const [members, setMembers] = useState<any[]>([]);
+  // Set when this company must sign its service agreement before booking.
+  const [agreementHold, setAgreementHold] = useState("");
   const [jobs, setJobs] = useState<ClientJobSummary[]>([]);
   const [portalView, setPortalView] = useState<
     "upcoming" | "book" | "bulk" | "history" | "reports" | "requests" | "invoices"
@@ -131,6 +133,7 @@ export default function ClientPortal() {
       setProfile(me.profile);
       setOrganization(me.organization);
       setMembers(me.members || []);
+      setAgreementHold(me.agreement?.required ? me.agreement.message || "Please sign your TechSavvy service agreement before submitting a new request." : "");
       if (me.profile?.status === "active")
         setJobs((await api("/api/client?action=jobs")).jobs || []);
     } catch (error) {
@@ -817,7 +820,19 @@ export default function ClientPortal() {
             {notice.text}
           </p>
         )}
-        {portalView === "book" ? (
+        {agreementHold && (portalView === "book" || portalView === "bulk") ? (
+          <div className="glass-card border-t-4 border-safety-orange p-8">
+            <FileText className="mb-4 h-10 w-10 text-safety-orange" />
+            <h2 className="text-2xl font-bold text-white">Sign your service agreement first</h2>
+            <p className="mt-3 max-w-2xl text-sm text-slate-300">{agreementHold}</p>
+            <p className="mt-3 max-w-2xl text-xs text-slate-500">
+              Once it's signed, refresh this page and you can book jobs right away. Your existing requests and jobs are not affected.
+            </p>
+            <button type="button" onClick={() => void load()} className="mt-6 bg-tech-green px-5 py-3 text-sm font-bold text-brand-black">
+              I've signed it, refresh
+            </button>
+          </div>
+        ) : portalView === "book" ? (
           <BookJob
             embedded
             defaults={{

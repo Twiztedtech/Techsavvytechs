@@ -376,7 +376,7 @@ async function convertRequest(req, res, admin) {
   if (!customerExists) {
     const requesterDomain = emailDomain(request.requesterEmail || "");
     const approvedDomains = requesterDomain && !FREE_EMAIL_DOMAINS.has(requesterDomain) ? [requesterDomain] : [];
-    batch.set(customerRef, { name: request.companyName, contact: request.requesterName || '', email: request.requesterEmail || '', sites: request.address ? [request.address] : [], depositPolicy: 'required', approvedDomains, createdAt: nowIso(), updatedAt: nowIso() }, { merge: true });
+    batch.set(customerRef, { name: request.companyName, contact: request.requesterName || '', email: request.requesterEmail || '', sites: request.address ? [request.address] : [], depositPolicy: 'required', agreementPolicy: 'required', approvedDomains, createdAt: nowIso(), updatedAt: nowIso() }, { merge: true });
   }
   batch.set(jobRef, job);
   batch.set(adminDb.collection("scope_versions").doc(`${jobRef.id}_1`), {

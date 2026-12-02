@@ -4,6 +4,7 @@ import { submitClientFeedback } from "./client-feedback-handler.js";
 import { adminAuth, adminDb, adminStorage } from "./firebase-admin.js";
 import { jobEditState } from "./job-access.js";
 import { accountInvoices, canSeeRequest, visibleRequests } from "./client-account-view.js";
+import { agreementBlockedMessage, agreementBlocksRequests } from "./agreement-policy.js";
 import {
   CLIENT_ROLES,
   addBusinessDays,
@@ -143,6 +144,11 @@ async function createRequest(req, res) {
         });
     }
   }
+  // Signed-in customers who must sign the service agreement can't submit new
+  // work until they have. New companies booking publicly for the first time
+  // have no agreement yet and go through as before.
+  if (organization?.id && agreementBlocksRequests(organization))
+    return res.status(409).json({ error: agreementBlockedMessage(organization), code: "agreement_required" });
   if (portalSettings.data()?.pilotOnly === true && !organization?.id)
     return res.status(403).json({
       error: "Online booking is currently limited to approved pilot companies.",
@@ -516,6 +522,8 @@ function readUploadedFile(req) {
 
 async function bulkImportPreview(req, res) {
   const { organization } = await resolveClientOrganization(req);
+  if (agreementBlocksRequests(organization))
+    return res.status(409).json({ error: agreementBlockedMessage(organization), code: "agreement_required" });
   const buffer = readUploadedFile(req);
   const jobs = await parseBulkImportWorkbook(buffer);
   const approvedPrefixes = Array.isArray(organization.referencePrefixes) ? organization.referencePrefixes : [];
@@ -544,6 +552,8 @@ async function bulkImportSubmit(req, res) {
   if (rateLimited(req, "bulk-import-submit", 5, 60 * 60 * 1000))
     return res.status(429).json({ error: "Please wait before submitting another bulk import." });
   const { profile, organization } = await resolveClientOrganization(req);
+  if (agreementBlocksRequests(organization))
+    return res.status(409).json({ error: agreementBlockedMessage(organization), code: "agreement_required" });
   const buffer = readUploadedFile(req);
   const jobs = await parseBulkImportWorkbook(buffer);
   const approvedPrefixes = Array.isArray(organization.referencePrefixes) ? organization.referencePrefixes : [];
@@ -1069,6 +1079,9 @@ async function getMe(req, res) {
     },
     profile: { id: profile.id, ...data, verificationCodeHash: undefined },
     organization: org?.exists ? { id: org.id, ...org.data() } : null,
+    agreement: org?.exists
+      ? { required: agreementBlocksRequests(org.data()), message: agreementBlocksRequests(org.data()) ? agreementBlockedMessage(org.data()) : "" }
+      : { required: false, message: "" },
     members,
   });
 }

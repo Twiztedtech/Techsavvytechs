@@ -77,6 +77,7 @@ import { CommunityAdmin } from "../features/admin/CommunityAdmin";
 import { CrmJobMessagesPanel } from "../features/crm/JobMessagesPanel";
 import { buildImportPlan, detectColumns, parseCsv, type ColumnMap, type ImportField, type ParsedCsv } from "../features/catalog/importPriceList";
 import { creditToApply, depositAmount, depositBlocksClockIn, isDepositInvoice, isDepositPaid } from "../../api/_lib/deposit-policy.js";
+import { agreementBlocksRequests, agreementStatusLabel } from "../../api/_lib/agreement-policy.js";
 import { jobsNeedingCloseout, jobsNeedingInvoice } from "../../api/_lib/job-alerts.js";
 import { describeDays, expandRange, isMultiDay, jobOnDay, normalizeSchedule, scheduleDays, techDaysFor, techOnDay } from "../../api/_lib/schedule-days.js";
 import { requestDeposit } from "../features/billing/requestDeposit";
@@ -279,6 +280,7 @@ type LiveCustomer = {
   serviceAgreement?: { status: string; email: string; sentAt: string; expiresAt?: string; signedAt?: string; signerName?: string };
   rateAgreement?: { standardRate: number; nightRate: number; minimumHours: number; agreedAt: string };
   depositPolicy?: "required" | "waived";
+  agreementPolicy?: "required" | "waived";
   depositHours?: number;
   depositEstablishedAt?: string;
   creditBalance?: number;
@@ -1354,8 +1356,8 @@ function CustomersView({
                   <button onClick={() => void managePortal(c, "revoke")} disabled={managing === `revoke-${c.id}` || c.portalDelivery?.status !== "sent"} className="rounded border border-crm-error/30 px-2 py-2 text-[8px] font-bold uppercase text-crm-error disabled:opacity-30">{managing === `revoke-${c.id}` ? "Revoking…" : "Revoke access"}</button>
                 </div>
                 <div className="mt-3 flex items-center justify-between rounded bg-crm-surface-soft px-2.5 py-2">
-                  <span className={`text-[8px] font-bold uppercase ${c.serviceAgreement?.status === "signed" ? "text-crm-success" : c.serviceAgreement?.status === "sent" ? "text-crm-warning" : "text-crm-muted"}`}>
-                    {c.serviceAgreement?.status === "signed" ? "Agreement signed" : c.serviceAgreement?.status === "sent" ? "Agreement awaiting signature" : "No service agreement"}
+                  <span className={`text-[8px] font-bold uppercase ${c.serviceAgreement?.status === "signed" ? "text-crm-success" : agreementBlocksRequests(c) ? "text-crm-error" : c.serviceAgreement?.status === "sent" ? "text-crm-warning" : "text-crm-muted"}`}>
+                    {agreementStatusLabel(c)}
                   </span>
                   <span className="text-[8px] text-crm-muted">
                     {c.serviceAgreement?.status === "signed" && c.serviceAgreement.signedAt ? new Date(c.serviceAgreement.signedAt).toLocaleDateString() : ""}
@@ -1899,6 +1901,7 @@ function CustomerEditModal({
     phone: customer.phone || "",
     lifetimeValue: String(customer.lifetimeValue || ""),
     depositPolicy: (customer.depositPolicy || "") as "" | "required" | "waived",
+    agreementPolicy: (customer.agreementPolicy || "") as "" | "required" | "waived",
     depositHours: String(customer.depositHours || ""),
     invoiceCc: (customer.invoiceCcEmails || []).join(", "),
   });
@@ -1931,10 +1934,14 @@ function CustomerEditModal({
         personnel: cleanPersonnel,
         invoiceCcEmails,
         ...(form.depositPolicy ? { depositPolicy: form.depositPolicy } : {}),
+        ...(form.agreementPolicy ? { agreementPolicy: form.agreementPolicy } : {}),
         depositHours: Number(form.depositHours) > 0 ? Number(form.depositHours) : null,
         updatedAt: serverTimestamp(),
       });
-      await recordAudit("updated", "customer", customer.id, `Updated customer ${form.name.trim()}`, form.depositPolicy !== (customer.depositPolicy || "") ? { depositPolicy: form.depositPolicy } : {});
+      await recordAudit("updated", "customer", customer.id, `Updated customer ${form.name.trim()}`, {
+        ...(form.depositPolicy !== (customer.depositPolicy || "") ? { depositPolicy: form.depositPolicy } : {}),
+        ...(form.agreementPolicy !== (customer.agreementPolicy || "") ? { agreementPolicy: form.agreementPolicy } : {}),
+      });
       onClose();
     } finally {
       setSaving(false);
@@ -1981,6 +1988,21 @@ function CustomerEditModal({
             </label>
             <Field label="Deposit hours (optional)" value={form.depositHours} onChange={(v) => setForm({ ...form, depositHours: v })} type="number" />
           </div>
+        </div>
+        <div className="mt-5 rounded border border-crm-hairline bg-crm-surface-soft p-3">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-crm-muted">Service agreement</p>
+          <p className="mb-2 mt-1 text-[9px] text-crm-muted">
+            When required, this customer can't submit new requests in the client portal (or by bulk import or their portal link) until they've signed the service agreement. Waived never blocks.
+            {customer.serviceAgreement?.status === "signed" ? " Already signed, so nothing is blocked." : ""}
+          </p>
+          <label className="text-[9px] font-bold uppercase text-crm-muted">
+            Agreement before requests
+            <select value={form.agreementPolicy} onChange={(e) => setForm({ ...form, agreementPolicy: e.target.value as "" | "required" | "waived" })} className="mt-1.5 w-full rounded border border-crm-hairline bg-crm-canvas px-2 py-2.5 text-xs normal-case text-crm-ink">
+              <option value="">Not set (not required)</option>
+              <option value="required">Required</option>
+              <option value="waived">Waived</option>
+            </select>
+          </label>
         </div>
         <div className="mt-5 rounded border border-crm-hairline bg-crm-surface-soft p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -7822,6 +7844,9 @@ function CreateRecordModal({
           // New customers establish payment (a first-job deposit) before a
           // technician can clock in; change to "Waived" in Edit customer.
           depositPolicy: "required",
+          // New customers sign the service agreement before they can submit
+          // requests in the portal; change to "Waived" in Edit customer.
+          agreementPolicy: "required",
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });

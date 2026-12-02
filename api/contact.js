@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { createHash, randomBytes } from 'node:crypto';
 import { writeAudit } from './_lib/audit.js';
 import { reconcileChangeSummary, reconcileQboInvoices } from './_lib/qbo-helper.js';
+import { agreementBlockedMessage, agreementBlocksRequests } from './_lib/agreement-policy.js';
 import { syncInvoiceToQbo } from './_lib/qbo-invoice-sync.js';
 import { reportOperationalError, runOperationalHealthCheck } from './_lib/monitoring.js';
 import { alertRecipients, assignedTechnicianRecipients, sendEmail as sendPortalEmail, sendSms, uploadInlineFiles } from './_lib/client-portal.js';
@@ -572,6 +573,8 @@ async function createPortalServiceRequest(req, res) {
     return res.status(400).json({ error: "Please add a subject, site address, preferred date, and scope summary." });
   const createdAt = new Date().toISOString();
   const customer = customerSnapshot.data();
+  if (agreementBlocksRequests(customer))
+    return res.status(409).json({ error: agreementBlockedMessage(customer), code: "agreement_required" });
   // Writes to vendor_requests (the same collection BookJob.tsx/ClientPortal.tsx
   // use) instead of the old standalone `contacts` doc, so this request shows
   // up in the CRM's Client Requests admin screen and can actually be
