@@ -60,7 +60,7 @@ export function buildAgreementSections(input: {
       requiresInitial: true,
       paragraphs: [
         "TechSavvy provides low-voltage cabling (including certified Cat6/Cat6A and multi-mode fiber installation), network infrastructure and architecture, managed IT (MSP) services, and RF/cell signal boosting and coverage solutions, together with related field service, technology installation, and technician staffing/subcontract work of the general type TechSavvy performs from time to time.",
-        "This Agreement covers all such work Customer engages TechSavvy to perform, whether or not that specific service line is separately advertised by TechSavvy at the time of the engagement, and whether TechSavvy performs the work directly, through its own technicians, or through qualified subcontractors under Section 10.",
+        "This Agreement covers all such work Customer engages TechSavvy to perform, whether or not that specific service line is separately advertised by TechSavvy at the time of the engagement, and whether TechSavvy performs the work directly, through its own technicians, or through qualified subcontractors under Section 11.",
         "The specific scope, deliverables, site(s), schedule, and any fixed or estimated pricing for a given job will be documented in the Work Order, quote, or job ticket issued for that job. Work outside a given Work Order's scope, including additional materials, labor, or site conditions discovered after work begins, will be documented in a written change order or updated quote before it is performed and billed.",
       ],
     },
@@ -91,7 +91,7 @@ export function buildAgreementSections(input: {
       heading: "5. Term & Scheduling",
       requiresInitial: false,
       paragraphs: [
-        "This Agreement begins on the effective date above and remains in effect for all jobs Customer and TechSavvy agree to under it, until terminated by either party as described in Section 9.",
+        "This Agreement begins on the effective date above and remains in effect for all jobs Customer and TechSavvy agree to under it, until terminated by either party as described in Section 10.",
         "Scheduling for each job is coordinated in advance and confirmed in that job's Work Order or dispatch confirmation. TechSavvy will make commercially reasonable efforts to meet agreed-upon dates but is not liable for delays caused by site access issues, third-party equipment or carrier delays, permitting, weather, or other circumstances outside TechSavvy's reasonable control.",
       ],
     },
