@@ -2,12 +2,29 @@ import React, { useEffect, useState } from "react";
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   type User,
 } from "firebase/auth";
 import type { MultiFactorResolver } from "firebase/auth";
 import { auth } from "../lib/firebase";
+
+// Firebase's raw messages ("Firebase: Error (auth/invalid-credential).") mean
+// nothing to a customer, so the common sign-in failures get plain wording.
+function authErrorMessage(error: unknown): string {
+  const code = (error as { code?: string })?.code || "";
+  if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"].includes(code))
+    return "That email and password don't match. Check them, or use \"Forgot password?\" to set a new one.";
+  if (code === "auth/email-already-in-use")
+    return "An account already exists for this email. Sign in instead, or use \"Forgot password?\" if you don't remember the password.";
+  if (code === "auth/too-many-requests")
+    return "Too many attempts. Wait a few minutes, or use \"Forgot password?\" to reset it.";
+  if (code === "auth/invalid-email") return "Enter a valid email address.";
+  if (code === "auth/weak-password") return "Use a password of at least 8 characters.";
+  if (code === "auth/network-request-failed") return "Couldn't reach the server. Check your connection and try again.";
+  return error instanceof Error ? error.message : "Authentication failed.";
+}
 import {
   Building2,
   CalendarClock,
@@ -252,13 +269,7 @@ export default function ClientPortal() {
                   setMfaResolver(resolver);
                   return;
                 }
-                setNotice({
-                  tone: "error",
-                  text:
-                    error instanceof Error
-                      ? error.message
-                      : "Authentication failed.",
-                });
+                setNotice({ tone: "error", text: authErrorMessage(error) });
               }
             }}
             className="glass-card border-t-4 border-tech-green p-8"
@@ -314,6 +325,35 @@ export default function ClientPortal() {
             <button className="w-full bg-safety-orange px-5 py-3 font-bold text-brand-black">
               {mode === "signin" ? "Sign in" : "Create account"}
             </button>
+            {mode === "signin" && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const email = credentials.email.trim();
+                  if (!/^[^s@]+@[^s@]+.[^s@]+$/.test(email)) {
+                    setNotice({ tone: "error", text: "Enter your business email above, then choose \"Forgot password?\"." });
+                    return;
+                  }
+                  try {
+                    await sendPasswordResetEmail(auth, email);
+                  } catch (error) {
+                    const code = (error as { code?: string })?.code || "";
+                    // Don't reveal whether an account exists for this email.
+                    if (code !== "auth/user-not-found" && code !== "auth/invalid-email") {
+                      setNotice({ tone: "error", text: authErrorMessage(error) });
+                      return;
+                    }
+                  }
+                  setNotice({
+                    tone: "success",
+                    text: `If there's a portal account for ${email}, a password reset link is on its way. Check your inbox (and spam folder), set a new password, then sign in here.`,
+                  });
+                }}
+                className="mt-3 w-full text-center text-xs font-bold text-tech-green hover:underline"
+              >
+                Forgot password?
+              </button>
+            )}
           </form>
         </div>
       </div>
