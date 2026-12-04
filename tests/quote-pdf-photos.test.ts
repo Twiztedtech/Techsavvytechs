@@ -25,3 +25,11 @@ test('fourteen photos flow onto extra pages', () => {
   const photos = Array.from({ length: 12 }, (_, index) => ({ dataUrl: PNG, caption: `Photo ${index + 1}` }));
   assert.ok(buildInvoicePdfDocument(quote, undefined, photos).getNumberOfPages() >= buildInvoicePdfDocument(quote).getNumberOfPages() + 2);
 });
+
+test('quote PDF header follows the validity term, defaulting to 15 days', async () => {
+  const { buildInvoicePdfDocument } = await import('../api/_lib/invoice-pdf.js');
+  const text = (q: Record<string, unknown>) => buildInvoicePdfDocument({ quoteNumber: 'QT-1', customer: 'A', lineItems: [], total: 0, ...q }).output();
+  assert.match(text({ stipulations: ['This quote is valid for 15 days from the issue date.'] }), /Valid for 15 days/);
+  assert.match(text({ stipulations: ['This quote is valid for 45 days.'] }), /Valid for 45 days/);
+  assert.match(text({}), /Valid for 15 days/);
+});

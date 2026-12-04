@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { INVOICE_LOGO_PNG_BASE64, INVOICE_LOGO_RATIO } from "./invoice-logo.js";
+import { quoteValidDays } from "./qbo-estimate.js";
 
 const money = (value = 0) =>
   Number(value || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -47,7 +48,8 @@ export function buildInvoicePdfDocument(invoice, billingEmail = "billing@techsav
   pdf.setFontSize(9);
   pdf.setTextColor(90, 100, 94);
   if (isQuote) {
-    pdf.text("Valid for 30 days", 155, 63);
+    // Matches the "valid for N days" term on the quote; 15 days is the default.
+    pdf.text(`Valid for ${quoteValidDays(invoice.stipulations) || 15} days`, 155, 63);
   } else {
     pdf.text(`Issue: ${invoice.issueDate || ""}`, 155, 63);
     pdf.text(`Due: ${invoice.dueDate || ""}`, 155, 69);

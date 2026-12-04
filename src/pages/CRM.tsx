@@ -3571,7 +3571,7 @@ function StipulationsModal({
                 onChange={(e) =>
                   setLines(lines.map((x, i) => (i === index ? e.target.value : x)))
                 }
-                placeholder="e.g. Quote valid for 30 days"
+                placeholder="e.g. Quote valid for 15 days"
                 className="flex-1 rounded border border-crm-hairline px-3 py-2 text-xs"
               />
               <button
@@ -6562,12 +6562,12 @@ function QuoteModal({
     { description: "", quantity: "1", unitPrice: "" },
   ]);
   const [stipulations, setStipulations] = useState<string[]>([
-    "This quote is valid for 30 days from the issue date above.",
+    "This quote is valid for 15 days from the issue date above.",
     "Assumes all cabling, conduit, and power are existing, tested, and in working order at each device location.",
     "Work beyond the scope listed above will be quoted separately as a change order before proceeding.",
     "Customer to provide clear, safe access to all installation locations during scheduled work hours.",
     "Equipment or materials not listed above are provided by others unless noted.",
-    "Payment due upon completion unless other terms are agreed to in writing.",
+    "Payment terms: Net 15 from the invoice date unless other terms are agreed to in writing.",
   ]);
   const [saving, setSaving] = useState(false);
   const total = items.reduce(
@@ -6748,7 +6748,7 @@ function QuoteModal({
                     stipulations.map((x, i) => (i === index ? e.target.value : x)),
                   )
                 }
-                placeholder="e.g. Quote valid for 30 days"
+                placeholder="e.g. Quote valid for 15 days"
                 className="flex-1 rounded border border-crm-hairline px-3 py-2 text-xs"
               />
               <button
