@@ -1,4 +1,4 @@
-import { adminDb, adminStorage, requireAdmin } from './_lib/firebase-admin.js';
+import { adminDb, adminStorage, requireAdmin, requireStaffRole } from './_lib/firebase-admin.js';
 import { handleAppCors } from './_lib/cors.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { createHash, randomBytes } from 'node:crypto';
@@ -13,6 +13,7 @@ import { businessDate } from './_lib/business-time.js';
 import { buildTechReminder, jobsNeedingTechReminder } from './_lib/tech-reminders.js';
 import { jobsNeedingCloseout, jobsNeedingInvoice } from './_lib/job-alerts.js';
 import { buildInvoicePdf, invoicePdfFileName } from './_lib/invoice-pdf.js';
+import { addQuotePhoto, listQuotePhotos, quotePhotoDataUrls, removeQuotePhoto, signedQuotePhotos, updateQuotePhotoCaption } from './_lib/quote-photos.js';
 import twilioWebhookHandler from './_lib/twilio-webhook-handler.js';
 import resendWebhookHandler from './_lib/resend-webhook-handler.js';
 import googleCalendarWebhookHandler from './_lib/google-calendar-webhook-handler.js';
@@ -123,11 +124,11 @@ function invoiceCcFor(customerData, type, toEmail) {
 
 // A PDF problem must never block an invoice from going out, so a failure
 // sends the email without the attachment (and the caller reports that).
-function tryInvoicePdf(document) {
+function tryInvoicePdf(document, photos = []) {
   try {
     return {
       filename: invoicePdfFileName(document),
-      content: buildInvoicePdf(document).toString("base64"),
+      content: buildInvoicePdf(document, photos).toString("base64"),
     };
   } catch (error) {
     console.error("Invoice PDF generation failed:", error);
@@ -135,7 +136,7 @@ function tryInvoicePdf(document) {
   }
 }
 
-function renderCustomerDocumentEmail({ type, document, number, total, link, expiresAt, hasPdf }) {
+function renderCustomerDocumentEmail({ type, document, number, total, link, expiresAt, hasPdf, photoCount = 0 }) {
   const appUrl = (process.env.APP_URL || "https://techsavvytechs.com").replace(/\/$/, "");
   const action = type === "quote" ? "Review and approve quote" : "View & pay invoice";
   // Some customers' AP departments require this in the invoice itself, not
@@ -151,9 +152,13 @@ function renderCustomerDocumentEmail({ type, document, number, total, link, expi
   const apDetailsHtml = apDetails.length
     ? `<table style="margin-top:14px;font-size:13px;color:#334155">${apDetails.map(([label, value]) => `<tr><td style="padding:2px 12px 2px 0;color:#64748b">${escapeHtml(label)}</td><td style="font-weight:600">${escapeHtml(value)}</td></tr>`).join("")}</table>`
     : "";
-  const pdfNoteText = hasPdf ? `\nA PDF copy of this ${type} is attached.\n` : "";
-  const pdfNoteHtml = hasPdf
-    ? `<p style="font-size:12px;color:#64748b">A PDF copy of this ${type} is attached.</p>`
+  const photoNote = type === "quote" && photoCount > 0
+    ? `${photoCount} site photo${photoCount === 1 ? " is" : "s are"} included with the quote.`
+    : "";
+  const notes = [hasPdf ? `A PDF copy of this ${type} is attached.` : "", photoNote].filter(Boolean).join(" ");
+  const pdfNoteText = notes ? `\n${notes}\n` : "";
+  const pdfNoteHtml = notes
+    ? `<p style="font-size:12px;color:#64748b">${escapeHtml(notes)}</p>`
     : "";
   return {
     subject:
@@ -181,7 +186,8 @@ async function previewCustomerDocument(req, res) {
   const expiresAt = new Date(Date.now() + (type === "quote" ? 30 : 60) * 86400000).toISOString();
   const number = type === "quote" ? document.quoteNumber || documentId : document.invoiceNumber || documentId;
   const total = Number(document.total || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
-  const attachment = tryInvoicePdf(document);
+  const photos = type === "quote" ? await quotePhotoDataUrls(document.photos) : [];
+  const attachment = tryInvoicePdf(document, photos);
   const cc = invoiceCcFor(customerSnapshot.docs[0]?.data(), type, email);
   const { subject, html } = renderCustomerDocumentEmail({
     type,
@@ -191,6 +197,7 @@ async function previewCustomerDocument(req, res) {
     link: `${appUrl}/customer/document?type=${type}&token=your-secure-link`,
     expiresAt,
     hasPdf: Boolean(attachment),
+    photoCount: photos.length,
   });
   return res.status(200).json({
     to: email,
@@ -292,7 +299,8 @@ async function sendCustomerDocument(req, res) {
   });
   const sender = documentSender(type);
   const replyTo = documentReplyTo(type);
-  const attachment = tryInvoicePdf(document);
+  const photos = type === "quote" ? await quotePhotoDataUrls(document.photos) : [];
+  const attachment = tryInvoicePdf(document, photos);
   const cc = invoiceCcFor(customerSnapshot.docs[0]?.data(), type, email);
   const { subject, text, html } = renderCustomerDocumentEmail({
     type,
@@ -302,6 +310,7 @@ async function sendCustomerDocument(req, res) {
     link,
     expiresAt,
     hasPdf: Boolean(attachment),
+    photoCount: photos.length,
   });
   const delivery = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -932,8 +941,42 @@ async function loadCustomerDocument(req, res) {
         customerMessage: value.customerMessage || "",
         stipulations: Array.isArray(value.stipulations) ? value.stipulations : [],
         paymentLink: value.qboSync?.invoiceLink || null,
+        photos: access.type === "quote" ? await signedQuotePhotos(value.photos).catch(() => []) : [],
       },
     });
+}
+
+// CRM: list, add, caption and remove the site photos on a quote. Same roles
+// as the Quotes screen.
+async function manageQuotePhotos(req, res) {
+  const actor = await requireStaffRole(req, ["assistant_admin", "office_billing"]);
+  if (req.method === "GET") return res.status(200).json(await listQuotePhotos(req.query?.quoteId));
+  const action = String(req.body?.action || "");
+  const quoteId = req.body?.quoteId;
+  if (action === "add") {
+    await addQuotePhoto({ quoteId, dataUrl: req.body?.dataUrl, caption: req.body?.caption }, actor);
+  } else if (action === "remove") {
+    await removeQuotePhoto({ quoteId, photoId: String(req.body?.photoId || "") }, actor);
+  } else if (action === "caption") {
+    await updateQuotePhotoCaption({ quoteId, photoId: String(req.body?.photoId || ""), caption: req.body?.caption }, actor);
+  } else {
+    return res.status(400).json({ error: "Unknown photo action." });
+  }
+  return res.status(200).json(await listQuotePhotos(quoteId));
+}
+
+// CRM "PDF" button: one photo at a time as a data URL (a whole set could pass
+// Vercel's response size limit), so the browser can build the same PDF the
+// customer gets by email.
+async function quotePhotoForPdf(req, res) {
+  await requireStaffRole(req, ["assistant_admin", "office_billing"]);
+  const snapshot = await adminDb.collection("quotes").doc(String(req.query?.quoteId || "")).get();
+  if (!snapshot.exists) return res.status(404).json({ error: "The quote was not found." });
+  const photo = (snapshot.data().photos || []).find((item) => item.id === req.query?.photoId);
+  if (!photo) return res.status(404).json({ error: "The photo was not found." });
+  const [loaded] = await quotePhotoDataUrls([photo]);
+  if (!loaded) return res.status(502).json({ error: "The photo could not be read." });
+  return res.status(200).json(loaded);
 }
 
 async function respondToQuote(req, res) {
@@ -1331,6 +1374,14 @@ export default async function handler(req, res) {
   if (req.query?.operation === 'customer-document' && req.method === 'GET') {
     try { return await loadCustomerDocument(req, res); }
     catch (error) { return res.status(error.statusCode || 500).json({ error: error.message || 'The document could not be loaded.' }); }
+  }
+  if (req.query?.operation === 'quote-photos' && (req.method === 'GET' || req.method === 'POST')) {
+    try { return await manageQuotePhotos(req, res); }
+    catch (error) { return res.status(error.statusCode || 500).json({ error: error.message || 'The quote photos could not be updated.' }); }
+  }
+  if (req.query?.operation === 'quote-photo-data' && req.method === 'GET') {
+    try { return await quotePhotoForPdf(req, res); }
+    catch (error) { return res.status(error.statusCode || 500).json({ error: error.message || 'The quote photos could not be loaded.' }); }
   }
   if (req.query?.operation === 'quote-decision' && req.method === 'POST') {
     try { return await respondToQuote(req, res); }

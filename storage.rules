@@ -41,6 +41,12 @@ service firebase.storage {
       allow read, write: if false;
     }
 
+    // Quote site photos are uploaded and served only through the API
+    // (/api/contact?operation=quote-photos), which hands out signed links.
+    match /quote-photos/{quoteId}/{fileName} {
+      allow read, write: if false;
+    }
+
     // Survey media is compressed in the field, then uploaded and served by
     // the survey API after it validates the technician's assignment.
     match /site-surveys/{surveyId}/{fileName} {

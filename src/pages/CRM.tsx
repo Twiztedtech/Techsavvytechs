@@ -84,6 +84,7 @@ import { requestDeposit } from "../features/billing/requestDeposit";
 import { getEntryTotals } from "../features/contractor/timesheets/calculations";
 import { JobProfitPanel, type JobExpense } from "../features/crm/JobProfitPanel";
 import { JobEstimator } from "../features/crm/JobEstimator";
+import { QuotePhotosPanel, loadQuotePhotosForPdf } from "../features/crm/QuotePhotosPanel";
 import { profitHeadline, resolveSettings, type ProfitHeadline } from "../features/crm/job-profit-inputs";
 import type { CostPlan } from "../features/crm/job-profit";
 import { CrmThemeToggle } from "../features/crm/ui";
@@ -348,6 +349,7 @@ type LiveQuote = {
   customerDelivery?: { status: string; email: string; sentAt: string };
   sourceSurveyId?: string;
   sourceSurveyNumber?: string;
+  photos?: { id: string; caption?: string }[];
 };
 export type Technician = {
   id: string;
@@ -2798,7 +2800,7 @@ function QuotesView({
   const downloadQuotePdf = async (quote: LiveQuote) => {
     // Same generator as the PDF attached to the customer email.
     const { buildInvoicePdfDocument } = await import("../../api/_lib/invoice-pdf.js");
-    buildInvoicePdfDocument(quote).save(`${quote.quoteNumber || "TechSavvy-Quote"}.pdf`);
+    buildInvoicePdfDocument(quote, undefined, await loadQuotePhotosForPdf(quote)).save(`${quote.quoteNumber || "TechSavvy-Quote"}.pdf`);
   };
   const convert = async (quote: LiveQuote) => {
     setWorking(quote.id);
@@ -2887,6 +2889,7 @@ function QuotesView({
                     <p className="text-[10px]">{q.title}</p>
                     <p className="text-[9px] text-crm-muted">
                       {q.lineItems?.length || 0} line items
+                      {q.photos?.length ? ` · ${q.photos.length} photo${q.photos.length === 1 ? "" : "s"}` : ""}
                     </p>
                     {q.sourceSurveyId && (
                       <a href={`/surveys/${q.sourceSurveyId}`} className="mt-1 inline-block text-[9px] font-semibold text-crm-success underline">
@@ -3153,6 +3156,7 @@ function QuoteDetailModal({
               </p>
             )}
           </div>
+          <QuotePhotosPanel quoteId={quote.id} />
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-crm-hairline-soft p-4">
           <div className="flex gap-2">

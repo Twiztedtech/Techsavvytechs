@@ -13,7 +13,8 @@ export function invoicePdfFileName(invoice) {
 // must not touch Node-only globals (process, Buffer) outside the wrappers below.
 // A record with a quoteNumber (and no invoiceNumber) renders as a quote: no balance
 // due, the stipulations are printed, and the footer points to the approval link.
-export function buildInvoicePdfDocument(invoice, billingEmail = "billing@techsavvytechs.com") {
+// `photos` (quotes only) is a list of { dataUrl, caption } with JPEG or PNG data.
+export function buildInvoicePdfDocument(invoice, billingEmail = "billing@techsavvytechs.com", photos = []) {
   const isQuote = Boolean(invoice.quoteNumber) && !invoice.invoiceNumber;
   const docLabel = isQuote ? "QUOTE" : "INVOICE";
   const docNumber = String(invoice.invoiceNumber || invoice.quoteNumber || invoice.id || "");
@@ -162,6 +163,8 @@ export function buildInvoicePdfDocument(invoice, billingEmail = "billing@techsav
     });
   }
 
+  if (isQuote) addSitePhotos(pdf, photos);
+
   pdf.setFontSize(8);
   pdf.setTextColor(100, 110, 103);
   pdf.text(
@@ -176,7 +179,59 @@ export function buildInvoicePdfDocument(invoice, billingEmail = "billing@techsav
   return pdf;
 }
 
-export function buildInvoicePdf(invoice) {
+// Site photos on their own page(s), two per row, each with its caption below.
+// A photo jsPDF can't read is skipped rather than failing the whole PDF.
+function addSitePhotos(pdf, photos) {
+  const usable = (Array.isArray(photos) ? photos : []).filter((photo) => /^data:image\/(jpeg|png);base64,/.test(String(photo?.dataUrl || "")));
+  if (!usable.length) return;
+  const colWidth = 85;
+  const maxImageHeight = 72;
+  const startPage = () => {
+    pdf.addPage();
+    pdf.setFillColor(141, 198, 63);
+    pdf.rect(16, 19, 1.6, 7, "F");
+    pdf.setFontSize(10);
+    pdf.setTextColor(20, 25, 22);
+    pdf.text("SITE PHOTOS", 20, 24);
+    return 34;
+  };
+  let y = startPage();
+  for (let index = 0; index < usable.length; index += 2) {
+    const row = usable.slice(index, index + 2).map((photo) => {
+      let width = colWidth;
+      let height = maxImageHeight;
+      try {
+        const props = pdf.getImageProperties(photo.dataUrl);
+        height = Math.min(maxImageHeight, (props.height / props.width) * colWidth);
+        width = (props.width / props.height) * height;
+      } catch {
+        return null;
+      }
+      const caption = photo.caption ? pdf.splitTextToSize(String(photo.caption), colWidth) : [];
+      return { photo, width, height, caption };
+    });
+    const rowHeight = Math.max(...row.map((cell) => (cell ? cell.height + cell.caption.length * 4 + 4 : 0)));
+    if (rowHeight === 0) continue;
+    if (y + rowHeight > 276) y = startPage();
+    row.forEach((cell, column) => {
+      if (!cell) return;
+      const x = 16 + column * (colWidth + 8);
+      try {
+        pdf.addImage(cell.photo.dataUrl, /^data:image\/png/.test(cell.photo.dataUrl) ? "PNG" : "JPEG", x, y, cell.width, cell.height);
+      } catch {
+        return;
+      }
+      if (cell.caption.length) {
+        pdf.setFontSize(8);
+        pdf.setTextColor(60, 70, 63);
+        pdf.text(cell.caption, x, y + cell.height + 4);
+      }
+    });
+    y += rowHeight + 6;
+  }
+}
+
+export function buildInvoicePdf(invoice, photos = []) {
   const billingEmail = process.env.BILLING_EMAIL || "billing@techsavvytechs.com";
-  return Buffer.from(buildInvoicePdfDocument(invoice, billingEmail).output("arraybuffer"));
+  return Buffer.from(buildInvoicePdfDocument(invoice, billingEmail, photos).output("arraybuffer"));
 }

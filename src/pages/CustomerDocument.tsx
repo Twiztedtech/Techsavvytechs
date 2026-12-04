@@ -23,6 +23,7 @@ type CustomerDocumentData = {
   customerMessage: string;
   stipulations?: string[];
   paymentLink?: string;
+  photos?: { id: string; caption: string; url: string }[];
 };
 
 export default function CustomerDocument() {
@@ -232,6 +233,30 @@ export default function CustomerDocument() {
                   </li>
                 ))}
               </ol>
+            </div>
+          )}
+          {type === "quote" && document.photos && document.photos.length > 0 && (
+            <div className="mt-6 rounded border border-slate-200 p-4">
+              <p className="mb-3 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                Site photos
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {document.photos.map((photo) => (
+                  <figure key={photo.id}>
+                    <a href={photo.url} target="_blank" rel="noreferrer">
+                      <img
+                        src={photo.url}
+                        alt={photo.caption || "Site photo"}
+                        loading="lazy"
+                        className="h-48 w-full rounded object-cover"
+                      />
+                    </a>
+                    {photo.caption && (
+                      <figcaption className="mt-1 text-xs text-slate-600">{photo.caption}</figcaption>
+                    )}
+                  </figure>
+                ))}
+              </div>
             </div>
           )}
           {type === "quote" && (
