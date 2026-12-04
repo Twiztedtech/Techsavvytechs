@@ -78,6 +78,7 @@ import { CrmJobMessagesPanel } from "../features/crm/JobMessagesPanel";
 import { buildImportPlan, detectColumns, parseCsv, type ColumnMap, type ImportField, type ParsedCsv } from "../features/catalog/importPriceList";
 import { creditToApply, depositAmount, depositBlocksClockIn, isDepositInvoice, isDepositPaid } from "../../api/_lib/deposit-policy.js";
 import { agreementBlocksRequests, agreementStatusLabel } from "../../api/_lib/agreement-policy.js";
+import { MAX_EXTRA_RECIPIENTS, parseEmailList } from "../../api/_lib/email-recipients.js";
 import { jobsNeedingCloseout, jobsNeedingInvoice } from "../../api/_lib/job-alerts.js";
 import { describeDays, expandRange, isMultiDay, jobOnDay, normalizeSchedule, scheduleDays, techDaysFor, techOnDay } from "../../api/_lib/schedule-days.js";
 import { requestDeposit } from "../features/billing/requestDeposit";
@@ -1635,10 +1636,11 @@ function DocumentEmailModal({
 }) {
   const [preview, setPreview] = useState<DocumentEmailPreview | null>(null);
   const [recipient, setRecipient] = useState("");
+  const [extraCc, setExtraCc] = useState("");
   const [loadError, setLoadError] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
-  const [sent, setSent] = useState<{ email: string; pdfAttached: boolean; quickbooksSynced: boolean } | null>(null);
+  const [sent, setSent] = useState<{ email: string; cc: string[]; pdfAttached: boolean; quickbooksSynced: boolean } | null>(null);
   const call = async (operation: string, body: Record<string, unknown>) => {
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(`/api/contact?operation=${operation}`, {
@@ -1669,15 +1671,24 @@ function DocumentEmailModal({
     setSending(true);
     setSendError("");
     try {
-      const result = await call("send-customer-document", { type, documentId, email: recipient });
-      setSent({ email: result.email, pdfAttached: result.pdfAttached === true, quickbooksSynced: result.quickbooksSynced === true });
+      const result = await call("send-customer-document", { type, documentId, email: to, cc: extras });
+      setSent({ email: result.email, cc: Array.isArray(result.cc) ? result.cc : [], pdfAttached: result.pdfAttached === true, quickbooksSynced: result.quickbooksSynced === true });
     } catch (reason) {
       setSendError(reason instanceof Error ? reason.message : "The email could not be sent.");
     } finally {
       setSending(false);
     }
   };
-  const validRecipient = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient.trim());
+  // Several addresses typed in "Send to": the first is the recipient, the rest are copied.
+  const toList = parseEmailList(recipient);
+  const ccList = parseEmailList(extraCc);
+  const to = toList.valid[0] || "";
+  const extras = [...toList.valid.slice(1), ...ccList.valid].filter(
+    (email, index, all) => email !== to && all.indexOf(email) === index,
+  );
+  const invalidAddresses = [...toList.invalid, ...ccList.invalid];
+  const tooMany = extras.length > MAX_EXTRA_RECIPIENTS;
+  const validRecipient = Boolean(to) && !invalidAddresses.length && !tooMany;
   return (
     <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4">
       <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded border border-crm-hairline bg-crm-canvas p-6 shadow-2xl">
@@ -1687,7 +1698,8 @@ function DocumentEmailModal({
         {sent ? (
           <div className="mt-4 space-y-2 text-xs text-crm-body">
             <p>
-              Sent to <strong>{sent.email}</strong>.
+              Sent to <strong>{sent.email}</strong>
+              {sent.cc.length ? <>, copied to <strong>{sent.cc.join(", ")}</strong></> : null}.
             </p>
             <p className="text-crm-muted">
               {type === "invoice"
@@ -1712,13 +1724,40 @@ function DocumentEmailModal({
             <label className="block text-[10px] font-bold uppercase text-crm-muted">
               Send to
               <input
-                type="email"
+                type="text"
+                inputMode="email"
                 value={recipient}
                 onChange={(event) => setRecipient(event.target.value)}
                 placeholder="name@company.com"
                 className="mt-1.5 w-full rounded border border-crm-hairline bg-crm-surface-card px-3 py-2 text-xs font-normal normal-case text-crm-body"
               />
             </label>
+            <label className="block text-[10px] font-bold uppercase text-crm-muted">
+              Also send to (Cc)
+              <input
+                type="text"
+                inputMode="email"
+                value={extraCc}
+                onChange={(event) => setExtraCc(event.target.value)}
+                placeholder="Optional: separate several addresses with commas"
+                className="mt-1.5 w-full rounded border border-crm-hairline bg-crm-surface-card px-3 py-2 text-xs font-normal normal-case text-crm-body"
+              />
+            </label>
+            {invalidAddresses.length > 0 && (
+              <p className="text-[11px] font-semibold text-crm-error">
+                Not a valid email address: {invalidAddresses.join(", ")}
+              </p>
+            )}
+            {tooMany && (
+              <p className="text-[11px] font-semibold text-crm-error">
+                Add at most {MAX_EXTRA_RECIPIENTS} extra recipients.
+              </p>
+            )}
+            {validRecipient && extras.length > 0 && (
+              <p className="text-[11px] text-crm-muted">
+                Goes to <strong>{to}</strong>, copied to <strong>{extras.join(", ")}</strong>.
+              </p>
+            )}
             <dl className="grid grid-cols-[80px_1fr] gap-x-3 gap-y-1 text-[11px]">
               {!!preview.cc?.length && (
                 <>

@@ -13,6 +13,7 @@ import { businessDate } from './_lib/business-time.js';
 import { buildTechReminder, jobsNeedingTechReminder } from './_lib/tech-reminders.js';
 import { jobsNeedingCloseout, jobsNeedingInvoice } from './_lib/job-alerts.js';
 import { buildInvoicePdf, invoicePdfFileName } from './_lib/invoice-pdf.js';
+import { mergeCcRecipients } from './_lib/email-recipients.js';
 import { addQuotePhoto, listQuotePhotos, quotePhotoDataUrls, removeQuotePhoto, signedQuotePhotos, updateQuotePhotoCaption } from './_lib/quote-photos.js';
 import twilioWebhookHandler from './_lib/twilio-webhook-handler.js';
 import resendWebhookHandler from './_lib/resend-webhook-handler.js';
@@ -251,6 +252,8 @@ async function sendCustomerDocument(req, res) {
     return res
       .status(503)
       .json({ error: "Customer email delivery is not configured." });
+  // Saved invoice Cc addresses plus anyone added on the send screen.
+  const cc = mergeCcRecipients(invoiceCcFor(customerSnapshot.docs[0]?.data(), type, email), req.body?.cc, email);
 
   // Invoices go to QuickBooks first so the customer's link always has a
   // working "Pay online" option. If that fails, nothing is emailed.
@@ -301,7 +304,6 @@ async function sendCustomerDocument(req, res) {
   const replyTo = documentReplyTo(type);
   const photos = type === "quote" ? await quotePhotoDataUrls(document.photos) : [];
   const attachment = tryInvoicePdf(document, photos);
-  const cc = invoiceCcFor(customerSnapshot.docs[0]?.data(), type, email);
   const { subject, text, html } = renderCustomerDocumentEmail({
     type,
     document,
@@ -339,6 +341,7 @@ async function sendCustomerDocument(req, res) {
     {
       customerDelivery: {
         email,
+        cc,
         emailId: deliveryData.id,
         status: "sent",
         sentAt: new Date().toISOString(),
@@ -349,8 +352,8 @@ async function sendCustomerDocument(req, res) {
     },
     { merge: true },
   );
-  await writeAudit({ actor: user, action: "emailed", entityType: type, entityId: documentId, summary: `Emailed ${type} ${number} to ${email}`, details: { email, expiresAt }, source: "api" });
-  return res.status(200).json({ success: true, email, expiresAt, pdfAttached: Boolean(attachment), quickbooksSynced });
+  await writeAudit({ actor: user, action: "emailed", entityType: type, entityId: documentId, summary: `Emailed ${type} ${number} to ${email}${cc.length ? ` (cc ${cc.join(", ")})` : ""}`, details: { email, cc, expiresAt }, source: "api" });
+  return res.status(200).json({ success: true, email, cc, expiresAt, pdfAttached: Boolean(attachment), quickbooksSynced });
 }
 
 // Personal/consumer mailboxes must never become a company's approved domain,
