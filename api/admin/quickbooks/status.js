@@ -5,6 +5,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { deleteQboInvoice, reconcileChangeSummary, reconcileQboInvoices, syncQboCustomers, voidQboInvoice } from '../../_lib/qbo-helper.js';
 import { writeAudit } from '../../_lib/audit.js';
 import { syncInvoiceToQbo } from '../../_lib/qbo-invoice-sync.js';
+import { syncQuoteToQbo } from '../../_lib/qbo-estimate-sync.js';
 
 export default async function handler(req, res) {
   if (handleAppCors(req, res)) return;
@@ -81,6 +82,17 @@ export default async function handler(req, res) {
       if (!invoiceId) return res.status(400).json({ error: 'Invoice ID is required.' });
       try {
         const result = await syncInvoiceToQbo(invoiceId, user);
+        return res.status(200).json({ synced: true, ...result });
+      } catch (error) {
+        if (error.status) return res.status(error.status).json({ error: error.message });
+        throw error;
+      }
+    }
+    if (req.method === 'POST' && req.query?.operation === 'sync-quote') {
+      const quoteId = String(req.body?.quoteId || '').trim();
+      if (!quoteId) return res.status(400).json({ error: 'Quote ID is required.' });
+      try {
+        const result = await syncQuoteToQbo(quoteId, user);
         return res.status(200).json({ synced: true, ...result });
       } catch (error) {
         if (error.status) return res.status(error.status).json({ error: error.message });

@@ -86,6 +86,7 @@ import { getEntryTotals } from "../features/contractor/timesheets/calculations";
 import { JobProfitPanel, type JobExpense } from "../features/crm/JobProfitPanel";
 import { JobEstimator } from "../features/crm/JobEstimator";
 import { QuotePhotosPanel, loadQuotePhotosForPdf } from "../features/crm/QuotePhotosPanel";
+import { QuoteQuickBooksPanel, syncQuoteToQuickBooks, type QuoteQboSync } from "../features/crm/QuoteQuickBooksPanel";
 import { profitHeadline, resolveSettings, type ProfitHeadline } from "../features/crm/job-profit-inputs";
 import type { CostPlan } from "../features/crm/job-profit";
 import { CrmThemeToggle } from "../features/crm/ui";
@@ -351,6 +352,7 @@ type LiveQuote = {
   sourceSurveyId?: string;
   sourceSurveyNumber?: string;
   photos?: { id: string; caption?: string }[];
+  qboSync?: QuoteQboSync;
 };
 export type Technician = {
   id: string;
@@ -2870,6 +2872,8 @@ function QuotesView({
         updatedAt: serverTimestamp(),
       });
       await recordAudit("converted", "quote", quote.id, `Converted ${quote.quoteNumber || quote.id} to job ${created.id}`, { jobId: created.id, customer: quote.customer });
+      // Mark the QuickBooks estimate Accepted. The job is already created, so a failure here is only logged.
+      if (quote.qboSync?.id) await syncQuoteToQuickBooks(quote.id).catch((error) => console.warn("QuickBooks estimate update failed", error));
     } finally {
       setWorking("");
     }
@@ -3196,6 +3200,7 @@ function QuoteDetailModal({
             )}
           </div>
           <QuotePhotosPanel quoteId={quote.id} />
+          <QuoteQuickBooksPanel quoteId={quote.id} qboSync={quote.qboSync} />
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-crm-hairline-soft p-4">
           <div className="flex gap-2">

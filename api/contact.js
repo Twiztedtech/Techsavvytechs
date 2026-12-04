@@ -6,6 +6,7 @@ import { writeAudit } from './_lib/audit.js';
 import { reconcileChangeSummary, reconcileQboInvoices } from './_lib/qbo-helper.js';
 import { agreementBlockedMessage, agreementBlocksRequests } from './_lib/agreement-policy.js';
 import { syncInvoiceToQbo } from './_lib/qbo-invoice-sync.js';
+import { trySyncQuoteToQbo } from './_lib/qbo-estimate-sync.js';
 import { reportOperationalError, runOperationalHealthCheck } from './_lib/monitoring.js';
 import { alertRecipients, assignedTechnicianRecipients, sendEmail as sendPortalEmail, sendSms, uploadInlineFiles } from './_lib/client-portal.js';
 import { technicianNotifiable } from './_lib/notification-eligibility.js';
@@ -353,6 +354,9 @@ async function sendCustomerDocument(req, res) {
     { merge: true },
   );
   await writeAudit({ actor: user, action: "emailed", entityType: type, entityId: documentId, summary: `Emailed ${type} ${number} to ${email}${cc.length ? ` (cc ${cc.join(", ")})` : ""}`, details: { email, cc, expiresAt }, source: "api" });
+  // Quotes go to QuickBooks as an Estimate after the email is out. A failure
+  // is saved on the quote (qboSync.error) and never blocks the email.
+  if (type === "quote") quickbooksSynced = await trySyncQuoteToQbo(documentId, user);
   return res.status(200).json({ success: true, email, cc, expiresAt, pdfAttached: Boolean(attachment), quickbooksSynced });
 }
 
@@ -1043,6 +1047,9 @@ async function respondToQuote(req, res) {
   const accessSnapshot = await adminDb.collection("customer_document_tokens").doc(hash).get();
   const access = accessSnapshot.data();
   await writeAudit({ actor: { email: access?.email }, action: decision.toLowerCase(), entityType: "quote", entityId: access?.documentId, summary: `Customer ${decision.toLowerCase()} quote`, details: { customerEmail: access?.email }, source: "customer-document" });
+  // Mirror the decision on the QuickBooks estimate, if the quote has one.
+  const decided = access?.documentId ? (await adminDb.collection("quotes").doc(access.documentId).get()).data() : null;
+  if (decided?.qboSync?.id) await trySyncQuoteToQbo(access.documentId, { email: access?.email });
   return res.status(200).json({ success: true, status: decision });
 }
 
