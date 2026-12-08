@@ -81,7 +81,7 @@ export function FlipBook({pages, label, ref, onPageChange}: {pages: FlipPage[]; 
   const mountRef = useRef<HTMLDivElement>(null)
   const flipRef = useRef<PageFlip | null>(null)
   const [state, setState] = useState({index: 0, total: 0, portrait: false})
-  const [fullscreen, setFullscreen] = useState(false)
+  const [fullscreen, setFullscreen] = useState<'off' | 'native' | 'overlay'>('off')
   const onPageChangeRef = useRef(onPageChange)
   onPageChangeRef.current = onPageChange
   const pagesKey = JSON.stringify(pages)
@@ -122,17 +122,46 @@ export function FlipBook({pages, label, ref, onPageChange}: {pages: FlipPage[]; 
   useImperativeHandle(ref, () => ({turnTo: (pageIndex: number) => flipRef.current?.flip(pageIndex, 'top')}), [])
 
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === frameRef.current)
+    const onChange = () => setFullscreen(document.fullscreenElement === frameRef.current ? 'native' : (mode) => (mode === 'native' ? 'off' : mode))
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
 
+  // page-flip sizes itself on window resize, so nudge it once the new layout is painted.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+    if (fullscreen !== 'overlay') return () => cancelAnimationFrame(frame)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    // A layered ancestor (e.g. <main class="z-10">) would keep the sticky header on top; lift it while open.
+    const lifted: Array<[HTMLElement, string]> = []
+    for (let node = frameRef.current?.parentElement; node && node !== document.body; node = node.parentElement) {
+      if (getComputedStyle(node).zIndex !== 'auto') { lifted.push([node, node.style.zIndex]); node.style.zIndex = '1000' }
+    }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setFullscreen('off') }
+    window.addEventListener('keydown', onKey)
+    frameRef.current?.focus()
+    return () => {
+      cancelAnimationFrame(frame)
+      document.body.style.overflow = overflow
+      for (const [node, zIndex] of lifted) node.style.zIndex = zIndex
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [fullscreen])
+
   const prev = useCallback(() => flipRef.current?.flipPrev('top'), [])
   const next = useCallback(() => flipRef.current?.flipNext('top'), [])
   const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void frameRef.current?.requestFullscreen?.()
+    if (fullscreen === 'native') { void document.exitFullscreen(); return }
+    if (fullscreen === 'overlay') { setFullscreen('off'); return }
+    // Element fullscreen is missing on iPhone and can be refused (embedded views, policies): fall back to an in-page overlay.
+    const frame = frameRef.current
+    if (!frame?.requestFullscreen || !document.fullscreenEnabled) { setFullscreen('overlay'); return }
+    // Some embedded browsers leave the request pending forever, so give up after a moment.
+    const fallback = window.setTimeout(() => { if (!document.fullscreenElement) setFullscreen('overlay') }, 700)
+    frame.requestFullscreen().then(() => window.clearTimeout(fallback), () => { window.clearTimeout(fallback); setFullscreen('overlay') })
   }
+  const isFull = fullscreen !== 'off'
 
   const {index, total, portrait} = state
   const atStart = index <= 0
@@ -151,9 +180,9 @@ export function FlipBook({pages, label, ref, onPageChange}: {pages: FlipPage[]; 
         if (event.key === 'ArrowRight') { event.preventDefault(); next() }
         if (event.key === 'ArrowLeft') { event.preventDefault(); prev() }
       }}
-      className={`flipbook rounded-sm border border-white/10 bg-[#0b0e0c] outline-none focus-visible:border-tech-green/60 ${fullscreen ? 'flex h-full flex-col justify-center p-6' : 'px-4 py-8 sm:px-10'}`}
+      className={`flipbook border-white/10 bg-[#0b0e0c] outline-none focus-visible:border-tech-green/60 ${isFull ? 'flex h-full flex-col justify-center overflow-auto p-4 sm:p-6' : 'rounded-sm border px-4 py-8 sm:px-10'} ${fullscreen === 'overlay' ? 'fixed inset-0 z-[1000] h-[100dvh]' : ''}`}
     >
-      <div ref={mountRef} className={`mx-auto w-full ${fullscreen ? 'max-w-[min(1280px,calc((100vh-9rem)*1.5))]' : 'max-w-[960px]'}`} />
+      <div ref={mountRef} className="mx-auto w-full" style={{maxWidth: isFull ? 'min(1280px, calc((100dvh - 9rem) * 1.5))' : '960px'}} />
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em]">
         <button type="button" onClick={prev} disabled={atStart} className="inline-flex items-center gap-1 rounded-full border border-white/15 px-4 py-2 text-slate-300 transition-colors hover:border-tech-green hover:text-tech-green disabled:opacity-30">
           <ChevronLeft className="h-3.5 w-3.5" aria-hidden /> Prev
@@ -163,7 +192,7 @@ export function FlipBook({pages, label, ref, onPageChange}: {pages: FlipPage[]; 
           Next <ChevronRight className="h-3.5 w-3.5" aria-hidden />
         </button>
         <button type="button" onClick={toggleFullscreen} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-slate-300 transition-colors hover:border-tech-green hover:text-tech-green">
-          {fullscreen ? <Minimize2 className="h-3.5 w-3.5" aria-hidden /> : <Maximize2 className="h-3.5 w-3.5" aria-hidden />} {fullscreen ? 'Exit' : 'Full screen'}
+          {isFull ? <Minimize2 className="h-3.5 w-3.5" aria-hidden /> : <Maximize2 className="h-3.5 w-3.5" aria-hidden />} {isFull ? 'Exit' : 'Full screen'}
         </button>
       </div>
       <p className="mt-3 text-center font-mono text-[9px] uppercase tracking-[0.2em] text-slate-600">Drag a page corner, click a page, or use the arrow keys</p>
