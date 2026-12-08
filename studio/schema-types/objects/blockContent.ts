@@ -116,6 +116,24 @@ export const blockContent = defineType({
       },
     }),
     defineArrayMember({
+      name: 'flipBook',
+      title: 'Flip book',
+      type: 'object',
+      fields: [
+        defineField({
+          name: 'book',
+          title: 'Project book',
+          type: 'reference',
+          to: [{type: 'projectBook'}],
+          validation: (rule) => rule.required(),
+        }),
+      ],
+      preview: {
+        select: {title: 'book.title', media: 'book.coverImage'},
+        prepare: ({title, media}) => ({title: `Flip book: ${title || 'choose a project book'}`, media}),
+      },
+    }),
+    defineArrayMember({
       name: 'keyTakeaways',
       title: 'Key takeaways',
       type: 'object',

@@ -15,6 +15,7 @@ export default defineConfig({
           .title('TechSavvy Content')
           .items([
             S.documentTypeListItem('post').title('Blog Posts'),
+            S.documentTypeListItem('projectBook').title('Project Books (Work Archive)'),
             S.listItem()
               .title('Comments')
               .child(

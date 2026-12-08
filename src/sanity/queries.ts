@@ -1,5 +1,19 @@
 import {defineQuery} from 'groq'
 
+// A project book's flip book pages; shared by the Work Archive and posts that embed one.
+const projectBookProjection = `
+  _id,
+  title,
+  "slug": slug.current,
+  service,
+  location,
+  completedAt,
+  summary,
+  coverImage{asset, alt, crop, hotspot},
+  "pages": pages[defined(image.asset)]{_key, alt, caption, "image": image{asset, crop, hotspot}},
+  "postSlug": relatedPost->slug.current
+`
+
 const postCardProjection = `
   _id,
   title,
@@ -40,7 +54,8 @@ export const postBySlugQuery = defineQuery(`
     _updatedAt,
     body[]{
       ...,
-      _type == "image" => {asset, alt, caption, crop, hotspot}
+      _type == "image" => {asset, alt, caption, crop, hotspot},
+      _type == "flipBook" => {_key, _type, "book": book->{${projectBookProjection}}}
     },
     "seo": {
       "title": coalesce(seo.title, title),
@@ -49,4 +64,11 @@ export const postBySlugQuery = defineQuery(`
       "noIndex": seo.noIndex == true
     }
   }
+`)
+
+export const workArchiveQuery = defineQuery(`
+  *[_type == "projectBook" && showInArchive != false && defined(slug.current) && count(pages) > 0]
+    | order(coalesce(completedAt, _createdAt) desc) {
+      ${projectBookProjection}
+    }
 `)

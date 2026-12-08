@@ -1,5 +1,6 @@
 import {BookOpen, Radio} from 'lucide-react'
 import {PostCard} from '../components/blog/PostCard'
+import {WorkArchive} from '../components/blog/ProjectBooks'
 import {postsQuery} from '../sanity/queries'
 import type {BlogPostSummary} from '../sanity/types'
 import {useSanityQuery} from '../hooks/useSanityQuery'
@@ -43,6 +44,7 @@ export default function Blog() {
           </div>
         )}
       </section>
+      <WorkArchive />
     </div>
   )
 }

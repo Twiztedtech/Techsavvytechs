@@ -1,7 +1,8 @@
 import {PortableText, type PortableTextComponents} from '@portabletext/react'
 import type {PortableTextBlock} from '@portabletext/react'
 import {AlertTriangle, Info, Lightbulb, Zap} from 'lucide-react'
-import type {SanityImage} from '../../sanity/types'
+import type {ProjectBook, SanityImage} from '../../sanity/types'
+import {ProjectFlipBook} from './ProjectBooks'
 import {urlFor} from '../../sanity/image'
 
 type Callout = {type?: 'tip' | 'warning' | 'info'; title?: string; text?: string}
@@ -75,6 +76,7 @@ const components: PortableTextComponents = {
         </div>
       )
     },
+    flipBook: ({value}: {value: {book?: ProjectBook | null}}) => <ProjectFlipBook book={value?.book} />,
     keyTakeaways: ({value}: {value: KeyTakeaways}) => {
       const points = (value?.points || []).filter(Boolean)
       if (!points.length) return null

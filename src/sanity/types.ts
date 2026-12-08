@@ -32,3 +32,18 @@ export type BlogPost = BlogPostSummary & {
     noIndex: boolean
   }
 }
+
+export type ProjectBookPage = {_key: string; alt?: string; caption?: string; image: SanityImage}
+
+export type ProjectBook = {
+  _id: string
+  title: string
+  slug: string
+  service?: 'cabling' | 'network' | 'managed-it' | 'rf'
+  location?: string
+  completedAt?: string
+  summary?: string
+  coverImage?: SanityImage
+  pages: ProjectBookPage[]
+  postSlug?: string | null
+}
