@@ -9,7 +9,7 @@ export function needsDispatch(job: Assignment): boolean {
   return !assignmentIds(job).some((id) => id !== 'ALL');
 }
 export function isClosedJob(job: { status?: string }): boolean {
-  return ['complete', 'completed', 'closed', 'cancelled', 'canceled', 'voided', 'invoiced', 'ready to invoice', 'field complete'].includes((job.status || '').toLowerCase());
+  return ['complete', 'completed', 'closed', 'cancelled', 'canceled', 'voided', 'invoiced', 'paid', 'partially paid', 'ready to invoice', 'field complete'].includes((job.status || '').toLowerCase());
 }
 export function localDate(date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);

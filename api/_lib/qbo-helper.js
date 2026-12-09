@@ -2,6 +2,7 @@ import { qboObjectNotFound, reconcileChangeSummary } from "./qbo-reconcile.js";
 export { reconcileChangeSummary };
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin.js";
+import { syncJobPaidStatus } from "./job-paid.js";
 import { qboCompanyBaseUrl, qboEnvironment } from "./quickbooks-config.js";
 import { encryptSecret, decryptSecret } from "./client-portal.js";
 
@@ -594,7 +595,18 @@ export async function reconcileQboInvoices() {
     });
     if (changed) changes.push({ id: local.id, invoiceNumber: local.invoiceNumber || local.id, previousBalance: Number(local.balance ?? local.total ?? 0), balance, amountPaid, status });
   }
-  return { checked: localInvoices.length, updated: changes.length, imported, changes };
+  // A payment (or reversal) picked up from QuickBooks moves the job between Invoiced and Paid.
+  const changedIds = new Set(changes.map((change) => change.id));
+  const jobStatusChanges = [];
+  for (const jobId of new Set(localInvoices.filter((local) => changedIds.has(local.id) && local.jobId).map((local) => local.jobId))) {
+    try {
+      const moved = await syncJobPaidStatus(jobId, { by: "QuickBooks reconcile" });
+      if (moved) jobStatusChanges.push(moved);
+    } catch (error) {
+      console.error("Job paid-status sync failed", jobId, error);
+    }
+  }
+  return { checked: localInvoices.length, updated: changes.length, imported, changes, jobStatusChanges };
 }
 
 // Pulls QuickBooks' customer list into the CRM's own `customers` collection,

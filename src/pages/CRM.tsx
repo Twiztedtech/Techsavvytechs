@@ -43,6 +43,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -50,6 +51,7 @@ import {
   query as firestoreQuery,
   serverTimestamp,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore";
 import {
@@ -92,6 +94,7 @@ import type { CostPlan } from "../features/crm/job-profit";
 import { CrmThemeToggle } from "../features/crm/ui";
 import { useCrmTheme } from "../features/crm/theme";
 import { TimeSelect } from "../components/TimeSelect";
+import { JOB_STAGE_TABS, jobLastDay, jobStage, nextPaidStatus, type JobStage } from "../features/crm/job-stage";
 
 const TechnicianWorkOrderPreview = lazy(() =>
   import("../features/contractor/workOrders/TechnicianWorkOrderPreview").then(({ TechnicianWorkOrderPreview }) => ({ default: TechnicianWorkOrderPreview })),
@@ -995,6 +998,7 @@ export default function CRM() {
                 onSchedule={setScheduleJob}
                 profit={canProfit ? profitByJob : undefined}
                 onProfit={canProfit ? setProfitJob : undefined}
+                invoices={liveInvoices}
               />
             ) : module === "catalog" ? (
               <CatalogView items={catalogItems} jobs={liveJobs} onOpenJob={setSelectedJob} />
@@ -1044,7 +1048,7 @@ export default function CRM() {
             ) : module === "reminders" ? (
               <RemindersView customers={liveCustomers} jobs={liveJobs} quotes={liveQuotes} invoices={liveInvoices} assets={assets} deliveries={reminderDeliveries} onOpenJob={(job) => { setSelectedJob(job); go("jobs"); }} />
             ) : module === "dashboard" ? (
-              <><LiveJobsView jobs={liveJobs.filter((job) => [job.name, job.vendorName, job.workOrderNumber].join(' ').toLowerCase().includes(query.toLowerCase()))} onOpen={setSelectedJob} onSchedule={setScheduleJob} />{access === "admin" && <AuditTrailView logs={auditLogs} />}</>
+              <><LiveJobsView jobs={liveJobs.filter((job) => [job.name, job.vendorName, job.workOrderNumber].join(' ').toLowerCase().includes(query.toLowerCase()))} onOpen={setSelectedJob} onSchedule={setScheduleJob} invoices={liveInvoices} />{access === "admin" && <AuditTrailView logs={auditLogs} />}</>
             ) : (
               <MaterialAllocations jobs={liveJobs} onOpen={setSelectedJob} />
             )}
@@ -2258,7 +2262,7 @@ export function ReportsView({
     value: jobs.filter((job) => {
       const status = (job.status || "New").toLowerCase();
       if (label === "In Progress") return status.includes("progress") || status.includes("onsite") || status.includes("on site");
-      if (label === "Complete") return ['complete', 'completed', 'closed', 'field complete', 'ready to invoice', 'invoiced'].includes(status);
+      if (label === "Complete") return ['complete', 'completed', 'closed', 'field complete', 'ready to invoice', 'invoiced', 'paid', 'partially paid'].includes(status);
       return status === label.toLowerCase();
     }).length,
   }));
@@ -4292,6 +4296,7 @@ function LiveJobsView({
   onSchedule,
   profit,
   onProfit,
+  invoices,
 }: {
   jobs: LiveJob[];
   onOpen: (job: LiveJob) => void;
@@ -4299,26 +4304,66 @@ function LiveJobsView({
   // Present only for roles allowed to see money (Admin, Assistant Admin, Office/Billing).
   profit?: Record<string, ProfitHeadline>;
   onProfit?: (job: LiveJob) => void;
+  invoices: LiveInvoice[];
 }) {
   const allJobs = jobs;
   const [company, setCompany] = useState("");
+  const [tab, setTab] = useState<(typeof JOB_STAGE_TABS)[number]["id"]>("active");
   const companyOf = (job: LiveJob) => String(job.vendorName || "").trim() || "Not assigned";
+  const today = localDate();
+  const stageOf = useMemo(() => {
+    const byJob = new Map<string, LiveInvoice[]>();
+    for (const invoice of invoices) if (invoice.jobId) byJob.set(invoice.jobId, [...(byJob.get(invoice.jobId) || []), invoice]);
+    const stages = new Map<string, JobStage>();
+    for (const job of allJobs) stages.set(job.id, jobStage(job, byJob.get(job.id) || [], today));
+    return (job: LiveJob) => stages.get(job.id) || "upcoming";
+  }, [allJobs, invoices, today]);
+  const inTab = (job: LiveJob, id: typeof tab) => {
+    const stage = stageOf(job);
+    return id === "active" ? ["upcoming", "attention", "invoice"].includes(stage) : stage === id;
+  };
+  const tabJobs = allJobs.filter((job) => inTab(job, tab));
   const companies = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const job of allJobs) counts.set(companyOf(job), (counts.get(companyOf(job)) || 0) + 1);
+    for (const job of tabJobs) counts.set(companyOf(job), (counts.get(companyOf(job)) || 0) + 1);
     return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [allJobs]);
-  // A company that no longer has jobs (renamed, last job deleted) falls back to all.
+  }, [tabJobs]);
+  // A company with no jobs in this tab (or renamed, or last job deleted) falls back to all.
   const activeCompany = companies.some(([name]) => name === company) ? company : "";
-  jobs = activeCompany ? allJobs.filter((job) => companyOf(job) === activeCompany) : allJobs;
+  // Upcoming work reads soonest-first; everything else shows the most recent first.
+  const soonestFirst = tab === "upcoming";
+  jobs = (activeCompany ? tabJobs.filter((job) => companyOf(job) === activeCompany) : tabJobs)
+    .slice()
+    .sort((a, b) => {
+      const order = (job: LiveJob) => jobLastDay(job) || (soonestFirst ? "9999" : "0000");
+      return soonestFirst ? order(a).localeCompare(order(b)) : order(b).localeCompare(order(a));
+    });
+  const tabInfo = JOB_STAGE_TABS.find((item) => item.id === tab)!;
   return (
     <section className="overflow-hidden rounded border border-crm-hairline bg-crm-canvas shadow-sm">
+      <nav aria-label="Job stages" className="flex gap-1 overflow-x-auto border-b border-crm-hairline-soft px-3 pt-3">
+        {JOB_STAGE_TABS.map((item) => {
+          const tabCount = allJobs.filter((job) => inTab(job, item.id)).length;
+          const urgent = item.id === "attention" && tabCount > 0;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              title={item.hint}
+              aria-pressed={tab === item.id}
+              onClick={() => setTab(item.id)}
+              className={`shrink-0 rounded-t border-b-2 px-3 pb-2 pt-1.5 text-[10px] font-bold ${tab === item.id ? "border-crm-primary text-crm-ink" : "border-transparent text-crm-muted hover:text-crm-ink"}`}
+            >
+              {item.label}
+              <span className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] ${urgent ? "bg-crm-warning-soft-bg text-crm-warning-soft-text" : "bg-crm-surface-soft text-crm-muted"}`}>{tabCount}</span>
+            </button>
+          );
+        })}
+      </nav>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-crm-hairline-soft p-4">
         <div>
-          <h2 className="text-sm font-bold">Detailed job records</h2>
-          <p className="text-[10px] text-crm-muted">
-            Scope, labor, materials, cost, schedule and field status
-          </p>
+          <h2 className="text-sm font-bold">{tabInfo.label} jobs</h2>
+          <p className="text-[10px] text-crm-muted">{tabInfo.hint}</p>
         </div>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-[10px] text-crm-muted">
@@ -4328,7 +4373,7 @@ function LiveJobsView({
               onChange={(event) => setCompany(event.target.value)}
               className="h-8 max-w-[220px] rounded border border-crm-hairline bg-crm-canvas px-2 text-[11px] font-semibold text-crm-ink"
             >
-              <option value="">All companies ({allJobs.length})</option>
+              <option value="">All companies ({tabJobs.length})</option>
               {companies.map(([name, count]) => (
                 <option key={name} value={name}>
                   {name} ({count})
@@ -4337,7 +4382,7 @@ function LiveJobsView({
             </select>
           </label>
           <span className="text-[10px] text-crm-muted">
-            {activeCompany ? `${jobs.length} of ${allJobs.length}` : `${jobs.length} total`}
+            {activeCompany ? `${jobs.length} of ${tabJobs.length}` : `${jobs.length} total`}
           </span>
         </div>
       </header>
@@ -4388,6 +4433,12 @@ function LiveJobsView({
                     <span className={`rounded-full px-2 py-1 text-[9px] font-bold ${jobStatusTone(job.status)}`}>
                       {formatJobStatus(job.status)}
                     </span>
+                    {stageOf(job) === "attention" && (
+                      <p className="mt-1.5 text-[9px] font-bold text-crm-warning">Past date: complete or void</p>
+                    )}
+                    {stageOf(job) === "done" && !["paid", "closed"].includes((job.status || "").toLowerCase()) && (
+                      <p className="mt-1.5 text-[9px] font-bold text-crm-success">Invoice paid</p>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-[10px]">
                     {job.assignedTechName || "Unassigned"}
@@ -4445,7 +4496,9 @@ function LiveJobsView({
         </div>
       ) : (
         <div className="p-10 text-center text-xs text-crm-muted">
-          No active jobs yet. Create one directly or convert an accepted quote.
+          {allJobs.length
+            ? `Nothing in ${tabInfo.label}.`
+            : "No jobs yet. Create one directly or convert an accepted quote."}
         </div>
       )}
     </section>
@@ -5964,6 +6017,7 @@ function InvoiceEditModal({ invoice, onClose }: { invoice: LiveInvoice; onClose:
         updatedAt: serverTimestamp(),
       });
       await recordAudit("updated", "invoice", invoice.id, `Updated invoice ${invoice.invoiceNumber || invoice.id}`, { total });
+      await syncJobPaidStatus(invoice.jobId);
       onClose();
     } finally {
       setSaving(false);
@@ -6437,6 +6491,28 @@ function InvoiceModal({ job, timeEntries, customers, invoices, onClose }: { job:
   );
 }
 
+// After an invoice's balance changes, move its job between Invoiced and Paid
+// (same rule the QuickBooks reconcile applies on the server).
+async function syncJobPaidStatus(jobId?: string) {
+  if (!jobId) return;
+  try {
+    const [jobSnap, invoiceSnap] = await Promise.all([
+      getDoc(doc(db, "jobs", jobId)),
+      getDocs(firestoreQuery(collection(db, "invoices"), where("jobId", "==", jobId))),
+    ]);
+    if (!jobSnap.exists()) return;
+    const next = nextPaidStatus(jobSnap.data().status, invoiceSnap.docs.map((item) => item.data()));
+    if (!next) return;
+    await updateDoc(doc(db, "jobs", jobId), {
+      status: next,
+      ...(next === "Paid" ? { paidAt: serverTimestamp() } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error("Could not update the job's paid status", error);
+  }
+}
+
 function PaymentModal({
   invoice,
   onClose,
@@ -6470,13 +6546,8 @@ function PaymentModal({
         }),
         updatedAt: serverTimestamp(),
       });
-      // Paying a deposit must not mark the job itself complete/paid.
-      if (balance === 0 && invoice.jobId && invoice.type !== "deposit")
-        await updateDoc(doc(db, "jobs", invoice.jobId), {
-          status: "Complete",
-          paidAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      // Paying a deposit never closes the job; the rule lives in nextPaidStatus().
+      if (invoice.type !== "deposit") await syncJobPaidStatus(invoice.jobId);
       await recordAudit("payment-recorded", "invoice", invoice.id, `Recorded ${form.method} payment on ${invoice.invoiceNumber || invoice.id}`, { amount, balance, reference: form.reference.trim() });
       onClose();
     } finally {
