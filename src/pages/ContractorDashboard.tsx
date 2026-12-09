@@ -20,6 +20,7 @@ import { formatElapsed, getDirectionsUrl, getEntryTotals } from '../features/con
 import { MyScheduleCard, myDaysSummary } from '../features/contractor/schedule/MyScheduleCard';
 import { ContractorProgressPanel } from '../features/contractor/workOrders/ContractorProgressPanel';
 import { type OnboardingState } from '../features/contractor/onboarding/ContractorOnboardingCard';
+import { TimeSelect } from '../components/TimeSelect';
 
 const WorkOrderSigningModal = lazy(() => import('../features/contractor/workOrders/WorkOrderSigningModal').then(({ WorkOrderSigningModal }) => ({ default: WorkOrderSigningModal })));
 
@@ -1532,25 +1533,25 @@ It will be removed from review and kept in your voided history. Then you can log
                       <p className="rounded-lg border border-green-500/30 bg-green-500/10 p-2.5 text-[11px] font-semibold text-green-300">✓ Hours for this job on {logDate} already come from the time clock and won't change here — add supplies, travel, notes, or mark it complete below.</p>
                     )}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-400 mb-1">Clock In</label>
-                        <input
-                          type="time"
+                      <div className="col-span-2 sm:col-span-1">
+                        <span className="block text-[11px] font-semibold text-slate-400 mb-1">Clock In</span>
+                        <TimeSelect
+                          label="Clock in"
                           value={clockIn}
-                          onChange={(e) => setClockIn(e.target.value)}
+                          onChange={setClockIn}
                           disabled={alreadyLoggedForManualDate}
-                          className="w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                          className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded px-1.5 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500 disabled:opacity-40"
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-400 mb-1">Clock Out</label>
-                        <input
-                          type="time"
+                      <div className="col-span-2 sm:col-span-1">
+                        <span className="block text-[11px] font-semibold text-slate-400 mb-1">Clock Out</span>
+                        <TimeSelect
+                          label="Clock out"
                           value={clockOut}
-                          onChange={(e) => setClockOut(e.target.value)}
+                          onChange={setClockOut}
                           disabled={alreadyLoggedForManualDate}
-                          className="w-full bg-slate-950 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 disabled:opacity-40"
+                          className="w-full min-w-0 bg-slate-950 border border-slate-800 rounded px-1.5 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500 disabled:opacity-40"
                         />
                       </div>
 

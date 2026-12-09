@@ -91,6 +91,7 @@ import { profitHeadline, resolveSettings, type ProfitHeadline } from "../feature
 import type { CostPlan } from "../features/crm/job-profit";
 import { CrmThemeToggle } from "../features/crm/ui";
 import { useCrmTheme } from "../features/crm/theme";
+import { TimeSelect } from "../components/TimeSelect";
 
 const TechnicianWorkOrderPreview = lazy(() =>
   import("../features/contractor/workOrders/TechnicianWorkOrderPreview").then(({ TechnicianWorkOrderPreview }) => ({ default: TechnicianWorkOrderPreview })),
@@ -4674,14 +4675,14 @@ function AdminLogHoursPanel({ job, technicianOptions, onCompleted }: { job: Live
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded border border-crm-hairline bg-crm-canvas px-2 py-2 text-xs" />
         </label>
-        <label className="grid gap-1 text-[10px] font-semibold text-crm-body">
+        <div className="grid gap-1 text-[10px] font-semibold text-crm-body">
           Clock in
-          <input type="time" value={clockIn} onChange={(e) => setClockIn(e.target.value)} className="rounded border border-crm-hairline bg-crm-canvas px-2 py-2 text-xs" />
-        </label>
-        <label className="grid gap-1 text-[10px] font-semibold text-crm-body">
+          <TimeSelect label="Clock in" value={clockIn} onChange={setClockIn} className="min-w-0 rounded border border-crm-hairline bg-crm-canvas px-1.5 py-2 text-xs" />
+        </div>
+        <div className="grid gap-1 text-[10px] font-semibold text-crm-body">
           Clock out
-          <input type="time" value={clockOut} onChange={(e) => setClockOut(e.target.value)} className="rounded border border-crm-hairline bg-crm-canvas px-2 py-2 text-xs" />
-        </label>
+          <TimeSelect label="Clock out" value={clockOut} onChange={setClockOut} className="min-w-0 rounded border border-crm-hairline bg-crm-canvas px-1.5 py-2 text-xs" />
+        </div>
         <label className="grid gap-1 text-[10px] font-semibold text-crm-body">
           Break (minutes)
           <input type="number" min="0" value={breakMinutes} onChange={(e) => setBreakMinutes(e.target.value)} className="rounded border border-crm-hairline bg-crm-canvas px-2 py-2 text-xs" />
