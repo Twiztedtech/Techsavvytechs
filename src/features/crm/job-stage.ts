@@ -47,6 +47,11 @@ export function jobStage(job: StageJob, invoices: StageInvoice[], today: string)
     return invoicesPaidInFull(invoices) ? 'done' : 'payment';
   }
   if (FIELD_DONE.has(status)) return 'invoice';
+  // A New job that has never been scheduled only carries a target date (for a
+  // converted client request, that is the requester's preferred date). Until
+  // someone books it, it is still waiting to be scheduled, not overdue.
+  const scheduled = Boolean(job.schedule?.date || job.schedule?.days?.length);
+  if (status === 'new' && !scheduled) return 'upcoming';
   const lastDay = jobLastDay(job);
   return lastDay && lastDay < today ? 'attention' : 'upcoming';
 }
