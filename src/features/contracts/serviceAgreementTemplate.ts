@@ -28,6 +28,10 @@ export const AGREEMENT_TITLE = "Service Agreement";
 // dollar rates below are customer-specific.
 export const STANDARD_HOURS_LABEL = "7:00 AM to 5:00 PM";
 export const DEFAULT_MINIMUM_HOURS = 2;
+// Company-standard hourly rates, prefilled when sending a new agreement
+// (Will, Dec 2026). Still editable per customer before sending.
+export const DEFAULT_STANDARD_RATE = 90;
+export const DEFAULT_NIGHT_RATE = 120;
 
 const money = (value: number) =>
   value > 0 ? `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "";

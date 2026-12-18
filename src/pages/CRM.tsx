@@ -84,6 +84,7 @@ import { MAX_EXTRA_RECIPIENTS, parseEmailList } from "../../api/_lib/email-recip
 import { jobsNeedingCloseout, jobsNeedingInvoice } from "../../api/_lib/job-alerts.js";
 import { describeDays, expandRange, isMultiDay, jobOnDay, normalizeSchedule, scheduleDays, techDaysFor, techOnDay } from "../../api/_lib/schedule-days.js";
 import { requestDeposit } from "../features/billing/requestDeposit";
+import { DEFAULT_MINIMUM_HOURS, DEFAULT_NIGHT_RATE, DEFAULT_STANDARD_RATE } from "../features/contracts/serviceAgreementTemplate";
 import { getEntryTotals } from "../features/contractor/timesheets/calculations";
 import { JobProfitPanel, type JobExpense } from "../features/crm/JobProfitPanel";
 import { JobEstimator } from "../features/crm/JobEstimator";
@@ -1429,13 +1430,13 @@ function SendAgreementModal({
   onClose: () => void;
 }) {
   const [standardRate, setStandardRate] = useState(
-    customer.rateAgreement ? String(customer.rateAgreement.standardRate) : "",
+    String(customer.rateAgreement?.standardRate || DEFAULT_STANDARD_RATE),
   );
   const [nightRate, setNightRate] = useState(
-    customer.rateAgreement ? String(customer.rateAgreement.nightRate) : "",
+    String(customer.rateAgreement?.nightRate || DEFAULT_NIGHT_RATE),
   );
   const [minimumHours, setMinimumHours] = useState(
-    customer.rateAgreement ? String(customer.rateAgreement.minimumHours) : "2",
+    String(customer.rateAgreement?.minimumHours || DEFAULT_MINIMUM_HOURS),
   );
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
