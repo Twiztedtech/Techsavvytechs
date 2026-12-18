@@ -101,4 +101,15 @@ export interface ClientJobDetail {
     status: string;
     modules: Array<{ id: string; answers?: Record<string, unknown>; records?: Array<Record<string, unknown>> }>;
   } | null;
+  technicianUpdates?: ClientTechnicianUpdate[];
+}
+
+export interface ClientTechnicianUpdate {
+  id: string;
+  date: string;
+  technicianName: string;
+  notes: string;
+  photos: string[];
+  jobCompleted: boolean;
+  updatedAt: string;
 }

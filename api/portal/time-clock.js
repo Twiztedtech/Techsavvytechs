@@ -1076,6 +1076,9 @@ export default async function handler(req, res) {
       const travelCost = Number(req.body?.travelCost) || 0;
       const notes = req.body?.notes || '';
       const photos = Array.isArray(req.body?.photos) ? req.body.photos : [];
+      // Notes and photos are shown to the customer in the client portal unless
+      // the technician or office ticks "keep internal" on the log form.
+      const customerHidden = req.body?.customerHidden === true;
       const completionIntent = req.body?.completionIntent === 'final' ? 'final' : 'progress';
       const allowedExceptionReasons = new Set(['customer_unavailable', 'customer_declined', 'remote_unattended', 'not_required_for_visit', 'other']);
       const signatureExceptionReason = allowedExceptionReasons.has(req.body?.signatureExceptionReason) ? req.body.signatureExceptionReason : '';
@@ -1214,6 +1217,7 @@ export default async function handler(req, res) {
         status: overallStatus,
         qbStatus: existingData?.qbStatus || 'pending',
         photos,
+        customerHidden,
         receipts: mergeReceipts(existingData?.receipts, verifiedReceipts),
         completionIntent,
         signatureDisposition: completionIntent === 'final' ? (completionUpdate?.signatureStatus || 'signed') : 'not_applicable',

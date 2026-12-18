@@ -4642,6 +4642,7 @@ function AdminLogHoursPanel({ job, technicianOptions, onCompleted }: { job: Live
   const [breakMinutes, setBreakMinutes] = useState("30");
   const [notes, setNotes] = useState("");
   const [markComplete, setMarkComplete] = useState(false);
+  const [keepInternal, setKeepInternal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   if (!technicianOptions.length || job.status === "voided") return null;
@@ -4672,6 +4673,7 @@ function AdminLogHoursPanel({ job, technicianOptions, onCompleted }: { job: Live
           breakMinutes: Number(breakMinutes || 0),
           totalHours,
           notes: notes.trim(),
+          customerHidden: keepInternal,
           completionIntent: markComplete ? "final" : "progress",
           ...(markComplete ? { signatureExceptionReason: "other", signatureExceptionNotes: "Logged administratively by staff on the technician's behalf; see audit trail." } : {}),
         }),
@@ -4688,6 +4690,7 @@ function AdminLogHoursPanel({ job, technicianOptions, onCompleted }: { job: Live
       if (markComplete) { onCompleted(); return; }
       setOpen(false);
       setNotes("");
+      setKeepInternal(false);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not log hours.");
     } finally {
@@ -4746,8 +4749,12 @@ function AdminLogHoursPanel({ job, technicianOptions, onCompleted }: { job: Live
         </div>
       </div>
       <label className="mt-2 grid gap-1 text-[10px] font-semibold text-crm-body">
-        Notes
+        Notes (the customer sees these in the client portal)
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="rounded border border-crm-hairline bg-crm-canvas p-2 text-xs" />
+      </label>
+      <label className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-crm-body">
+        <input type="checkbox" checked={keepInternal} onChange={(e) => setKeepInternal(e.target.checked)} />
+        Keep these notes internal (don't show the customer)
       </label>
       <label className="mt-2 flex items-center gap-2 text-[10px] font-semibold text-crm-body">
         <input type="checkbox" checked={markComplete} onChange={(e) => setMarkComplete(e.target.checked)} />

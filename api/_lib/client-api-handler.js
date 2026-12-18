@@ -3,6 +3,7 @@ import { prepareUpload, verifyUpload } from "./booking-uploads.js";
 import { submitClientFeedback } from "./client-feedback-handler.js";
 import { adminAuth, adminDb, adminStorage } from "./firebase-admin.js";
 import { jobEditState } from "./job-access.js";
+import { customerTechnicianUpdates } from "./technician-updates.js";
 import { accountInvoices, canSeeRequest, visibleRequests } from "./client-account-view.js";
 import { agreementBlockedMessage, agreementBlocksRequests } from "./agreement-policy.js";
 import {
@@ -1182,13 +1183,14 @@ async function getJob(req, res) {
   const jobId = clean(req.query?.jobId, 120);
   if (!jobId || !(await canAccessJob(profile, jobId)))
     return res.status(404).json({ error: "Job not found." });
-  const [jobDoc, appointments, events, messages, contractors] =
+  const [jobDoc, appointments, events, messages, contractors, timeEntries] =
     await Promise.all([
       adminDb.collection("jobs").doc(jobId).get(),
       adminDb.collection("appointments").where("jobId", "==", jobId).get(),
       adminDb.collection("job_events").where("jobId", "==", jobId).get(),
       adminDb.collection("job_messages").where("jobId", "==", jobId).get(),
       adminDb.collection("contractors").get(),
+      adminDb.collection("time_entries").where("jobId", "==", jobId).get(),
     ]);
   const data = jobDoc.data();
   const surveyReportDoc = data.sourceSurveyId
@@ -1245,6 +1247,17 @@ async function getJob(req, res) {
         };
       }),
   );
+  // Technician notes and photos from the job's timecards, shared by default.
+  const contractorsByUid = new Map(
+    contractors.docs
+      .map((doc) => doc.data())
+      .filter((contractor) => typeof contractor.authUid === "string" && contractor.authUid)
+      .map((contractor) => [contractor.authUid, contractor]),
+  );
+  const technicianUpdates = customerTechnicianUpdates(
+    timeEntries.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+    { jobId, bucket: adminStorage.name, contractorsByUid },
+  );
   const billingDocuments = hasRole(profile, "billing", "company_admin")
     ? data.clientBillingDocuments || []
     : [];
@@ -1279,6 +1292,7 @@ async function getJob(req, res) {
       .filter((message) => message.visibility === "client")
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))),
     surveyReport,
+    technicianUpdates,
   });
 }
 

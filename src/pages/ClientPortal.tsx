@@ -60,6 +60,7 @@ import BookJob from "./BookJob";
 import { BulkJobImport } from "../features/client/BulkJobImport";
 import { JobDetailsEditor } from "../features/client/JobDetailsEditor";
 import { TeamPanel } from "../features/client/TeamPanel";
+import { TechnicianUpdates } from "../features/client/TechnicianUpdates";
 import { BalanceNotice, InvoicesPanel, MyRequestsPanel } from "../features/client/AccountPanels";
 
 const roleOptions: Array<{ value: ClientRole; label: string }> = [
@@ -1189,6 +1190,7 @@ export default function ClientPortal() {
                         </div>
                       ))}
                     </section>
+                    <TechnicianUpdates updates={selected.technicianUpdates || []} />
                     <section className="grid gap-5 md:grid-cols-2">
                       <div className="glass-card p-5">
                         <h3 className="mb-4 text-sm font-bold text-white">

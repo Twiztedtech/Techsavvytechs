@@ -186,6 +186,7 @@ export default function ContractorDashboard() {
   const [suppliesItems, setSuppliesItems] = useState([{ id: `supply-${Date.now()}-0`, description: '', cost: '' }]);
   const [travelCost, setTravelCost] = useState('0.00');
   const [notes, setNotes] = useState('');
+  const [keepInternal, setKeepInternal] = useState(false);
   const [uploadedPhotos, setUploadedPhotos] = useState([]);
   const [photoUploadState, setPhotoUploadState] = useState({ uploading: 0, error: '' });
   // Receipt photos for supplies, tolls and parking. Uploaded as soon as they are picked, into this
@@ -643,6 +644,7 @@ It will be removed from review and kept in your voided history. Then you can log
           travelCost: Number(travelCost || 0),
           notes,
           photos: [...uploadedPhotos],
+          customerHidden: keepInternal,
           receipts,
           completionIntent,
           signatureExceptionReason: completionIntent === 'final' && !hasSignedWorkOrder ? signatureExceptionReason : '',
@@ -674,6 +676,7 @@ It will be removed from review and kept in your voided history. Then you can log
       }
 
       setNotes('');
+      setKeepInternal(false);
       setSuppliesCost('0.00');
       setSuppliesItems([{ id: `supply-${Date.now()}-0`, description: '', cost: '' }]);
       setTravelCost('0.00');
@@ -1738,6 +1741,11 @@ It will be removed from review and kept in your voided history. Then you can log
                         </div>
                       )}
                       {photoUploadState.error && <p className="text-[10px] text-red-400">{photoUploadState.error}</p>}
+                      <p className="text-[10px] text-slate-500">The customer sees these notes and photos in their client portal.</p>
+                      <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+                        <input type="checkbox" checked={keepInternal} onChange={(e) => setKeepInternal(e.target.checked)} />
+                        Keep these notes and photos internal (don't show the customer)
+                      </label>
                     </div>
 
                     {!isCustomJob && selectedJobObj && (
