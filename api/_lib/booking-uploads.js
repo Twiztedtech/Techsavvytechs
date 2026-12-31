@@ -1,14 +1,9 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { adminStorage } from "./firebase-admin.js";
 import { verificationHash } from "./client-portal.js";
+import { UPLOAD_TYPES_MESSAGE, uploadContentType } from "./upload-types.js";
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-const allowedTypes = new Set([
-  "application/pdf",
-  "image/jpeg",
-  "image/png",
-  "text/plain",
-]);
 const invalid = (message) =>
   Object.assign(new Error(message), { statusCode: 422 });
 
@@ -21,8 +16,8 @@ export async function prepareUpload(session, file, owner) {
     file.size > MAX_UPLOAD_BYTES
   )
     throw invalid("Each document must be between 1 byte and 50 MB.");
-  if (!allowedTypes.has(file.contentType))
-    throw invalid("Choose a PDF, JPG, PNG, or text file.");
+  const contentType = uploadContentType(file.name, file.contentType);
+  if (!contentType) throw invalid(UPLOAD_TYPES_MESSAGE);
   const name = String(file.name || "document")
     .slice(0, 150)
     .replace(/[^a-zA-Z0-9._-]/g, "-");
@@ -33,7 +28,7 @@ export async function prepareUpload(session, file, owner) {
     .generateSignedPostPolicyV4({
       expires,
       fields: {
-        "Content-Type": file.contentType,
+        "Content-Type": contentType,
         success_action_status: "201",
       },
       conditions: [["content-length-range", file.size, file.size]],
@@ -42,7 +37,7 @@ export async function prepareUpload(session, file, owner) {
     JSON.stringify({
       name,
       storagePath,
-      contentType: file.contentType,
+      contentType,
       size: file.size,
       owner,
       session,

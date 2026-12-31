@@ -6,6 +6,7 @@ import { jobEditState } from "./job-access.js";
 import { customerTechnicianUpdates } from "./technician-updates.js";
 import { accountInvoices, canSeeRequest, visibleRequests } from "./client-account-view.js";
 import { agreementBlockedMessage, agreementBlocksRequests } from "./agreement-policy.js";
+import { cleanSurveyDetails } from "./survey-request.js";
 import {
   CLIENT_ROLES,
   addBusinessDays,
@@ -207,6 +208,7 @@ async function createRequest(req, res) {
     siteContact: clean(req.body.siteContact, 200),
     accessInstructions: clean(req.body.accessInstructions, 2000),
     serviceType: clean(req.body.serviceType, 80),
+    surveyDetails: cleanSurveyDetails(req.body.surveyDetails, req.body.serviceType),
     scopeSummary: clean(req.body.scopeSummary, 5000),
     scopeTasks: Array.isArray(req.body.scopeTasks)
       ? req.body.scopeTasks

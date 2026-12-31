@@ -1,6 +1,8 @@
 // Pure helpers for the request triage agent: no database, no network. The model is never trusted
 // to find the obvious problems; these checks run every time and their flags are merged with its own.
 
+import { surveyDetailRows } from './survey-request.js';
+
 const SEVERITIES = new Set(['info', 'warning', 'problem']);
 const INJECTION = /(ignore|disregard|forget)\s+(all\s+|any\s+|your\s+|the\s+|previous\s+|prior\s+)+(instructions|rules|prompt)|system prompt|you are now|act as (an?\s+)?(admin|assistant|system)|reveal (your|the) (prompt|instructions|key)/i;
 
@@ -107,5 +109,6 @@ export function requestForPrompt(request) {
     scopeSummary: String(request.scopeSummary || '').slice(0, 4000),
     accessInstructions: String(request.accessInstructions || '').slice(0, 1000),
     siteContact: text(request.siteContact, 200),
+    surveyDetails: surveyDetailRows(request.surveyDetails).map((row) => `${row.label}: ${row.value}`),
   };
 }
