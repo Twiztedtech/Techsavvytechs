@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { auth } from "../lib/firebase";
+import { isSurveyRequest } from "../../api/_lib/survey-request.js";
+import { SurveyDetailsFields, type SurveyDetails } from "../features/client/SurveyDetailsFields";
 
 type BookingForm = {
   companyName: string;
@@ -107,6 +109,7 @@ export default function BookJob({
   const [form, setForm] = useState<BookingForm>(resetForm);
   const [scopeTasks, setScopeTasks] = useState([""]);
   const [deliverables, setDeliverables] = useState([""]);
+  const [surveyDetails, setSurveyDetails] = useState<SurveyDetails>({});
   const [equipment, setEquipment] = useState([
     {
       description: "",
@@ -223,6 +226,7 @@ export default function BookJob({
           requestedWindows,
           scopeTasks,
           deliverables,
+          surveyDetails,
           equipment,
           packages: packages.filter((p) => p.trackingNumber.trim() || p.description.trim()),
           attachments,
@@ -242,6 +246,7 @@ export default function BookJob({
       setForm(resetForm());
       setScopeTasks([""]);
       setDeliverables([""]);
+      setSurveyDetails({});
       setEquipment([
         { description: "", quantity: "", upc: "", serial: "", notes: "", providedBy: "client" },
       ]);
@@ -494,7 +499,7 @@ export default function BookJob({
                     <option value="network">Network / infrastructure</option>
                     <option value="msp">MSP support</option>
                     <option value="cell-boosting">Cellular enhancement</option>
-                    <option value="survey">Site survey</option>
+                    <option value="survey">Site survey / signal grid test</option>
                     <option value="other">Other</option>
                   </select>
                 </label>
@@ -676,6 +681,9 @@ export default function BookJob({
                 })}
               </div>
             </section>
+            {isSurveyRequest(form.serviceType) && (
+              <SurveyDetailsFields value={surveyDetails} onChange={setSurveyDetails} />
+            )}
             <section className="glass-card p-6">
               <div className="mb-2 flex justify-between gap-4">
                 <div>
@@ -830,19 +838,19 @@ export default function BookJob({
               </div>
               <label className="mt-5 block rounded border border-dashed border-white/15 p-4 text-xs text-slate-300">
                 <span className="mb-2 flex items-center gap-2 font-bold">
-                  <FileUp className="h-4 w-4 text-tech-green" /> SOW and site
-                  files
+                  <FileUp className="h-4 w-4 text-tech-green" /> SOW, floor
+                  plans and site files
                 </span>
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.txt,image/jpeg,image/png"
+                  accept=".pdf,.dwg,.dxf,.txt,image/jpeg,image/png"
                   onChange={(e) => setFiles(Array.from(e.target.files || []))}
                   className="w-full text-xs"
                 />
                 <span className="mt-2 block text-slate-500">
-                  Add as many PDF, JPG, PNG, or text files as needed. Each file
-                  can be up to 50 MB and uploads directly to secure storage.
+                  Add as many PDF, CAD (DWG or DXF), JPG, PNG, or text files as
+                  needed. Each file can be up to 50 MB and uploads directly to secure storage.
                 </span>
               </label>
               <div className="mt-5 space-y-3">

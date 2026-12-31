@@ -1,3 +1,4 @@
+import { deliverablesWithSurvey, notesWithSurveyDetails } from "./survey-request.js";
 import { adminDb, adminStorage, requireStaffRole } from "./firebase-admin.js";
 import { writeAudit } from "./audit.js";
 import {
@@ -299,7 +300,8 @@ async function convertRequest(req, res, admin) {
     customerExists = !customerMatches.empty;
     billingRates = customerMatches.empty ? null : customerMatches.docs[0].data().rateAgreement || null;
   }
-  const deliverables = Array.isArray(request.deliverables) ? request.deliverables : String(request.deliverables || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  const listedDeliverables = Array.isArray(request.deliverables) ? request.deliverables : String(request.deliverables || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  const deliverables = deliverablesWithSurvey(listedDeliverables, request.surveyDetails);
   const jobRef = adminDb.collection("jobs").doc();
   const workOrderNumber =
     clean(req.body?.workOrderNumber, 80) ||
@@ -313,7 +315,8 @@ async function convertRequest(req, res, admin) {
     id: jobRef.id,
     name: request.siteName,
     address: request.address,
-    notes: request.accessInstructions || request.scopeSummary,
+    notes: notesWithSurveyDetails(request.accessInstructions || request.scopeSummary, request.surveyDetails),
+    surveyDetails: request.surveyDetails || {},
     clientVisibleNotes: request.scopeSummary,
     workOrderNumber,
     clientReference: request.clientReference || "",

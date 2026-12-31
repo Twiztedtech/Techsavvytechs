@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { ClientPortalConfiguration } from "./ClientPortalConfiguration";
 import { ClientCompanyEditor } from "./ClientCompanyEditor";
+import { surveyDetailRows } from "../../../api/_lib/survey-request.js";
 import { CrmButton, CrmModalShell } from "../crm/ui";
 import { DispatchDemoContext } from "../admin/demoContext";
 import { TriagePanel, TriageSwitch, triageApi, type TriageRecord, type TriageSettings } from "./triage";
@@ -616,6 +617,11 @@ export function ClientRequestsAdmin({
                       {request.attachments.length === 1 ? "" : "s"}
                     </p>
                   )}
+                  {surveyDetailRows(request.surveyDetails).length > 0 && (
+                    <p className="mt-3 text-xs font-bold text-crm-muted">
+                      Survey details included. Choose View to read them.
+                    </p>
+                  )}
                   <p className="mt-2 text-[10px] text-crm-muted">
                     Preferred: {formatWindow(
                       request.requestedWindows?.[0]?.date,
@@ -1196,11 +1202,38 @@ export function ClientRequestsAdmin({
                 {viewRequest.companyName} · {viewRequest.clientReference} · {viewRequest.requesterName}
               </p>
               {viewRequest.requesterEmail && <p className="text-crm-muted">{viewRequest.requesterEmail}</p>}
+              {viewRequest.requesterPhone && <p className="text-crm-muted">{viewRequest.requesterPhone}</p>}
             </div>
+            {[
+              ["Site address", viewRequest.address],
+              ["Site contact", viewRequest.siteContact],
+              ["Access / check-in instructions", viewRequest.accessInstructions],
+              ["Safety requirements", viewRequest.safetyRequirements],
+            ].map(([label, value]) =>
+              value ? (
+                <div key={label}>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-crm-muted">{label}</p>
+                  <p className="mt-1 whitespace-pre-wrap text-crm-ink">{value}</p>
+                </div>
+              ) : null,
+            )}
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-crm-muted">Scope</p>
               <p className="mt-1 whitespace-pre-wrap text-crm-ink">{viewRequest.scopeSummary}</p>
             </div>
+            {surveyDetailRows(viewRequest.surveyDetails).length > 0 && (
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-crm-muted">Survey details</p>
+                <dl className="mt-1 grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                  {surveyDetailRows(viewRequest.surveyDetails).map((row) => (
+                    <div key={row.key}>
+                      <dt className="text-crm-muted">{row.label}</dt>
+                      <dd className="font-bold text-crm-ink">{row.key === "resultsNeededBy" ? formatDate(row.value) : row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
             {viewRequest.scopeTasks?.length > 0 && (
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-crm-muted">Scope tasks</p>
@@ -1296,6 +1329,15 @@ export function ClientRequestsAdmin({
                   viewRequest.requestedWindows?.[0]?.end,
                 )}
               </p>
+              {viewRequest.requestedWindows?.[1] && (
+                <p className="text-crm-muted">
+                  Alternate: {formatWindow(
+                    viewRequest.requestedWindows[1].date,
+                    viewRequest.requestedWindows[1].start,
+                    viewRequest.requestedWindows[1].end,
+                  )}
+                </p>
+              )}
             </div>
           </div>
           <div className="mt-5 flex flex-wrap justify-end gap-2">
