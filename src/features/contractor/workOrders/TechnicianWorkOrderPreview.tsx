@@ -1,4 +1,5 @@
 import React from "react";
+import { JobFileLink } from "../../jobs/JobFileLink";
 
 type PreviewJob = {
   id: string;
@@ -19,7 +20,7 @@ type PreviewJob = {
   }>;
   scopeTasks?: string[];
   qaChecklist?: string[];
-  attachments?: Array<{ name: string; url: string }>;
+  attachments?: Array<{ name: string; url?: string; storagePath?: string }>;
   signedWorkOrders?: Array<{ id: string; fileName: string; url: string }>;
 };
 
@@ -168,17 +169,18 @@ export function TechnicianWorkOrderPreview({
               Work order documents
             </span>
             {job.attachments?.length ? (
-              job.attachments.map((file) => (
-                <a
-                  key={file.url}
-                  href={file.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 rounded border border-slate-700 px-2.5 py-2 text-slate-200 hover:border-green-500 hover:text-green-300"
+              job.attachments.map((file, index) => (
+                <div key={index}>
+                <JobFileLink
+                  jobId={job.id}
+                  index={index}
+                  file={file}
+                  className="flex w-full items-center justify-between gap-3 rounded border border-slate-700 px-2.5 py-2 text-slate-200 hover:border-green-500 hover:text-green-300"
                 >
                   <span className="truncate">📎 {file.name}</span>
                   <span className="shrink-0 text-[10px]">Open ↗</span>
-                </a>
+                </JobFileLink>
+                </div>
               ))
             ) : (
               <p className="text-slate-500">

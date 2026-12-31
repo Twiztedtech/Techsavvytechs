@@ -202,8 +202,10 @@ export function ClientRequestsAdmin({
     setNotice("");
     try {
       const result = await api(`request-attachment&requestId=${encodeURIComponent(requestId)}&index=${index}`);
-      const win = window.open(result.url, "_blank", "noopener");
-      if (!win) setNotice("Your browser blocked the pop-up. Allow pop-ups for this site to view attachments.");
+      // No "noopener" option here: with it window.open always returns null, which reads as a blocked pop-up.
+      const win = window.open(result.url, "_blank");
+      if (win) win.opener = null;
+      else setNotice("Your browser blocked the pop-up. Allow pop-ups for this site to view attachments.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not open the attachment.");
     } finally {
