@@ -78,6 +78,7 @@ import { StaffAccessAdmin } from "../features/admin/StaffAccessAdmin";
 import { CommunityAdmin } from "../features/admin/CommunityAdmin";
 import { CrmJobMessagesPanel } from "../features/crm/JobMessagesPanel";
 import { buildImportPlan, detectColumns, parseCsv, type ColumnMap, type ImportField, type ParsedCsv } from "../features/catalog/importPriceList";
+import { JobFileLink } from "../features/jobs/JobFileLink";
 import { creditToApply, depositAmount, depositBlocksClockIn, isDepositInvoice, isDepositPaid } from "../../api/_lib/deposit-policy.js";
 import { agreementBlocksRequests, agreementStatusLabel } from "../../api/_lib/agreement-policy.js";
 import { MAX_EXTRA_RECIPIENTS, parseEmailList } from "../../api/_lib/email-recipients.js";
@@ -338,7 +339,7 @@ export type LiveJob = {
   siteContact?: string;
   qaChecklist?: string[];
   signatureRequired?: boolean;
-  attachments?: Array<{ name: string; url: string; size?: number; contentType?: string; uploadedAt?: string }>;
+  attachments?: Array<{ name: string; url?: string; storagePath?: string; size?: number; contentType?: string; uploadedAt?: string }>;
   reviewRequest?: { sentAt: string; email: string; count?: number; receivedAt?: string; rating?: number };
 };
 type LiveQuote = {
@@ -5367,9 +5368,9 @@ function JobDetailModal({
             <ul className="mt-2 space-y-1">
               {job.attachments.map((file, index) => (
                 <li key={index} className="text-xs">
-                  <a href={file.url} target="_blank" rel="noreferrer" className="text-crm-ink underline">
+                  <JobFileLink jobId={job.id} index={index} file={file} className="text-crm-ink underline">
                     📎 {file.name}
-                  </a>
+                  </JobFileLink>
                 </li>
               ))}
             </ul>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
+import { JobFileLink } from "../features/jobs/JobFileLink";
 import { clearSurveyCache } from '../features/surveys/api';
 import { auth, storage } from '../lib/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth'
@@ -1434,17 +1435,18 @@ It will be removed from review and kept in your voided history. Then you can log
                             <span className="text-slate-400 block font-semibold uppercase tracking-wider text-[10px]">Work Order Documents</span>
                             {selectedJobObj.attachments?.length ? (
                               <div className="space-y-1.5">
-                                {selectedJobObj.attachments.map((attachment) => (
-                                  <a
-                                    key={attachment.url}
-                                    href={attachment.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="flex items-center justify-between gap-3 rounded border border-slate-700 px-2.5 py-2 text-slate-200 hover:border-amber-500 hover:text-amber-300 transition"
+                                {selectedJobObj.attachments.map((attachment, index) => (
+                                  <div key={index}>
+                                  <JobFileLink
+                                    jobId={selectedJobObj.id}
+                                    index={index}
+                                    file={attachment}
+                                    className="flex w-full items-center justify-between gap-3 rounded border border-slate-700 px-2.5 py-2 text-slate-200 hover:border-amber-500 hover:text-amber-300 transition"
                                   >
                                     <span className="truncate">📎 {attachment.name}</span>
                                     <span className="shrink-0 text-[10px] text-slate-500">Open ↗</span>
-                                  </a>
+                                  </JobFileLink>
+                                  </div>
                                 ))}
                               </div>
                             ) : (

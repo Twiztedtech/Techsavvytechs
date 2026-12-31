@@ -1,4 +1,5 @@
-import { adminAuth, adminDb } from './firebase-admin.js';
+import { adminAuth, adminDb, adminStorage } from './firebase-admin.js';
+import { isJobFileStaff, jobFilePath } from './job-files.js';
 import { clean, clientRecipients, nowIso, recordEvent, sendEmail, sendSms, syncCalendarAppointment } from './client-portal.js';
 
 // Dispatcher and Assistant Admin can use the internal messaging thread on
@@ -7,11 +8,11 @@ import { clean, clientRecipients, nowIso, recordEvent, sendEmail, sendSms, syncC
 const MESSAGING_STAFF_ROLES = new Set(['assistant_admin', 'dispatcher']);
 const isPrivilegedCaller = (user) => user.admin === true || MESSAGING_STAFF_ROLES.has(user.staffRole);
 
-async function portalUser(req) {
+async function portalUser(req, { allowStaff = () => false } = {}) {
   const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
   if (!token) throw Object.assign(new Error('Authentication required.'), { statusCode: 401 });
   const user = await adminAuth.verifyIdToken(token);
-  if (user.admin !== true && user.contractor !== true && !MESSAGING_STAFF_ROLES.has(user.staffRole)) {
+  if (user.admin !== true && user.contractor !== true && !MESSAGING_STAFF_ROLES.has(user.staffRole) && !allowStaff(user)) {
     throw Object.assign(new Error('Contractor Portal access is required.'), { statusCode: 403 });
   }
   return user;
@@ -156,11 +157,23 @@ async function listAppointments(req, res, user, contractor) {
   return res.status(200).json({ appointments: snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })).sort((a, b) => String(a.confirmedStart || '').localeCompare(String(b.confirmedStart || ''))) });
 }
 
+// Files a customer sent with a request are private in storage, so each open gets its own short-lived link.
+async function openAttachment(req, res) {
+  const user = await portalUser(req, { allowStaff: isJobFileStaff });
+  const contractor = isJobFileStaff(user) ? null : await contractorFor(user);
+  const jobId = clean(req.query?.jobId, 120);
+  const job = jobId ? await adminDb.collection('jobs').doc(jobId).get() : null;
+  const path = jobFilePath({ user, contractorId: contractor?.id, job: job?.exists ? job.data() : null, index: req.query?.index });
+  const [url] = await adminStorage.file(path).getSignedUrl({ action: 'read', version: 'v4', expires: Date.now() + 10 * 60 * 1000 });
+  return res.status(200).json({ url });
+}
+
 export default async function handler(req, res) {
   try {
+    const action = clean(req.query?.action, 50);
+    if (req.method === 'GET' && action === 'attachment') return await openAttachment(req, res);
     const user = await portalUser(req);
     const contractor = await contractorFor(user);
-    const action = clean(req.query?.action, 50);
     if (req.method === 'GET' && action === 'appointments') return await listAppointments(req, res, user, contractor);
     if (req.method === 'POST' && action === 'progress') return await createProgress(req, res, user, contractor);
     if (req.method === 'POST' && action === 'reschedule-response') return await respondReschedule(req, res, user, contractor);
